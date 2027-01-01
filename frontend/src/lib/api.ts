@@ -163,14 +163,23 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers[CSRF_HEADER_NAME] = await getCsrfToken();
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    body,
-    credentials: "include",
-    cache: "no-store",
-    signal: options.signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body,
+      credentials: "include",
+      cache: "no-store",
+      signal: options.signal,
+    });
+  } catch (cause) {
+    throw new ApiError(
+      0,
+      "network_error",
+      "Cannot reach the server. Check your connection and try again.",
+    );
+  }
 
   if (!response.ok) {
     throw await parseError(response);
