@@ -1,1 +1,0 @@
-import base64,sys;open(r" C:\\Users\\rdhan\\Documents\\D-worth\\backend\\app\\services\\esop_valuation.py\,\wb\).write(base64.b64decode(sys.stdin.read()))
