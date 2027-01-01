@@ -1,0 +1,98 @@
+services:
+  postgres:
+    # Pin an environment-verified sha256 digest before deploying beyond local dev.
+    image: postgres:17-alpine
+    container_name: dworth-postgres
+    environment:
+      POSTGRES_DB: dworth
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DWORTH_POSTGRES_PASSWORD:?Set DWORTH_POSTGRES_PASSWORD in .env}
+      DWORTH_OWNER_PASSWORD: ${DWORTH_OWNER_PASSWORD:?Set DWORTH_OWNER_PASSWORD in .env}
+      DWORTH_APP_PASSWORD: ${DWORTH_APP_PASSWORD:?Set DWORTH_APP_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=scram-sha-256"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dworth"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - dworth_internal
+    volumes:
+      - dworth_postgres_data:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    # PostgreSQL is NOT exposed to the host; only reachable via internal network.
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: dworth-migrate
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DWORTH_DATABASE_URL: postgresql+psycopg://dworth_app:${DWORTH_APP_PASSWORD:?Set DWORTH_APP_PASSWORD in .env}@postgres:5432/dworth
+      DWORTH_OWNER_DATABASE_URL: postgresql+psycopg://dworth_owner:${DWORTH_OWNER_PASSWORD:?Set DWORTH_OWNER_PASSWORD in .env}@postgres:5432/dworth
+      DWORTH_APP_ENV: development
+      DWORTH_COOKIE_SECURE: "false"
+      DWORTH_FRONTEND_ORIGIN: http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - dworth_internal
+    restart: "no"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: dworth-backend
+    environment:
+      # Least privilege: runtime receives only dworth_app credentials, never owner credentials.
+      DWORTH_DATABASE_URL: postgresql+psycopg://dworth_app:${DWORTH_APP_PASSWORD:?Set DWORTH_APP_PASSWORD in .env}@postgres:5432/dworth
+      DWORTH_APP_ENV: development
+      DWORTH_COOKIE_SECURE: "false"
+      DWORTH_FRONTEND_ORIGIN: http://localhost:3000
+      DWORTH_SCHEDULER_ENABLED: "false"
+      DWORTH_WORKER_COUNT: "1"
+      DWORTH_FIXTURE_MODE: "false"
+      WEB_CONCURRENCY: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - dworth_internal
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        BACKEND_API_URL: http://backend:8000
+        NEXT_PUBLIC_BACKEND_API_URL: http://backend:8000
+    container_name: dworth-frontend
+    environment:
+      BACKEND_API_URL: http://backend:8000
+      NEXT_PUBLIC_BACKEND_API_URL: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - dworth_internal
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+networks:
+  dworth_internal:
+    driver: bridge
+    internal: false
+
+volumes:
+  dworth_postgres_data:

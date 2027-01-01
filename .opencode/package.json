@@ -1,0 +1,9 @@
+{
+  "name": "dworth-opencode-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lockfile-controlled local MCP tooling for the D-worth OpenCode project.",
+  "dependencies": {
+    "@playwright/mcp": "0.0.88"
+  }
+}

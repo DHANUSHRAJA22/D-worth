@@ -1,0 +1,30 @@
+# Environments and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python artifacts
+**/.venv/
+**/venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/*.py[cod]
+
+# Node / Next.js artifacts
+**/node_modules/
+**/.next/
+**/out/
+**/.turbo/
+**/test-results/
+**/playwright-report/
+**/*.tsbuildinfo
+
+# Logs & scratch
+**/*.log
+docs/
+infrastructure/
+scripts/

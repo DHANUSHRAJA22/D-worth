@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+# D-worth backend (FastAPI) — Python 3.12, uv dependency management.
+FROM python:3.12-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_NO_CACHE=1 \
+    UV_COMPILE_BYTECODE=1
+
+WORKDIR /app
+
+# Install uv for dependency management.
+COPY --from=ghcr.io/astral-sh/uv:0.6 /uv /uv
+ENV PATH="/uv:$PATH"
+
+# Install runtime dependencies first (better layer caching).
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev
+
+# Runtime stage.
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
+
+WORKDIR /app
+
+# Create least-privilege runtime user.
+RUN groupadd -r dworth_app && useradd -r -g dworth_app -d /app -s /bin/sh dworth_app
+
+# Copy virtual environment from builder.
+COPY --from=builder /app/.venv /app/.venv
+
+# Copy application code.
+COPY backend/app /app/app
+COPY backend/alembic /app/alembic
+COPY backend/alembic.ini /app/alembic.ini
+
+# Change ownership to the runtime user.
+RUN chown -R dworth_app:dworth_app /app
+
+USER dworth_app
+
+# Single backend process; scheduler disabled by default.
+ENV WEB_CONCURRENCY=1 \
+    DWORTH_SCHEDULER_ENABLED=false
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')" || exit 1
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

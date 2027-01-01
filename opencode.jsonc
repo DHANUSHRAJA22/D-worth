@@ -1,0 +1,52 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "dworth-orchestrator",
+  "formatter": true,
+  "experimental": {
+    "todo": true,
+    // Keep delegation one level deep: the primary orchestrator delegates;
+    // specialists return findings and do not create an uncontrolled agent tree.
+    "subagent_depth": 1
+  },
+  "permissions": [
+    // Shell executes with the host user's authority; require explicit approval.
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    // Browser and GitHub tools are opted in by the relevant agents below.
+    { "action": "playwright_*", "resource": "*", "effect": "deny" },
+    { "action": "playwright_browser_file_upload", "resource": "*", "effect": "deny" },
+    { "action": "playwright_browser_drop", "resource": "*", "effect": "deny" },
+    { "action": "playwright_browser_run_code_unsafe", "resource": "*", "effect": "deny" },
+    { "action": "github_*", "resource": "*", "effect": "deny" }
+  ],
+  "mcp": {
+    "servers": {
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      },
+      "playwright": {
+        "type": "local",
+        "command": [
+          "node",
+          ".opencode/node_modules/@playwright/mcp/cli.js",
+          "--headless",
+          "--browser",
+          "chromium",
+          "--isolated",
+          "--no-webmcp",
+          "--allowed-hosts",
+          "localhost,127.0.0.1,::1"
+        ]
+      },
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "headers": {
+          "X-MCP-Toolsets": "repos,issues,pull_requests,actions",
+          "X-MCP-Readonly": "true"
+        }
+      }
+    }
+  }
+}
