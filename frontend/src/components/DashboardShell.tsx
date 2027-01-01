@@ -12,7 +12,7 @@ import {
 
 import { AddInvestmentWizard } from "@/components/dashboard/AddInvestmentWizard";
 import { DashboardProvider } from "@/components/dashboard/DashboardContext";
-import { RefreshPricesButton } from "@/components/dashboard/RefreshPricesButton";
+import { RefreshPricesButton, useMarketRefresh } from "@/components/dashboard/RefreshPricesButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ErrorState, LoadingState } from "@/components/ui/States";
 import { ApiError, getHealth, getMe, logout } from "@/lib/api";
@@ -326,6 +326,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     setDataVersion((value) => value + 1);
   }, []);
 
+  const marketRefresh = useMarketRefresh(bumpDataVersion);
+  const [amountsHidden, setAmountsHidden] = useState(false);
+
   const handleUnauthorized = useCallback(() => {
     router.replace("/sign-in");
   }, [router]);
@@ -371,6 +374,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     <DashboardProvider
       value={{
         user,
+        amountsHidden,
+        setAmountsHidden,
+        marketRefresh,
         dataVersion,
         bumpDataVersion,
         openAddInvestment,

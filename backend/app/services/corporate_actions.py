@@ -40,18 +40,10 @@ def _adjusted(
     if action_type == "reverse_split":
         return quantity / ratio, (unit_price * ratio) if unit_price is not None else None
     if action_type == "bonus":
-        return quantity * (ONE + ratio), unit_price
+        return quantity * (ONE + ratio), (unit_price / (ONE + ratio)) if unit_price is not None else None
     if action_type == "merger":
         return quantity * ratio, (unit_price / ratio) if unit_price is not None else None
     raise AppError(422, "validation_error", f"Unsupported action type: {action_type}")
-
-
-def _net_amount(
-    transaction_type: str, gross: Decimal, fees: Decimal, taxes: Decimal
-) -> Decimal:
-    if transaction_type in ("buy", "transfer_in"):
-        return -(gross + fees + taxes)
-    return gross - fees - taxes
 
 
 def _apply_ratio_action(
@@ -69,7 +61,7 @@ def _apply_ratio_action(
     replacements: list[Transaction] = []
     # Deterministic order; never touch already-superseded or non-posted rows.
     ordered = sorted(
-        (t for t in transactions if t.status == "posted" and t.supersedes_transaction_id is None),
+        (t for t in transactions if t.status == "posted"),
         key=lambda t: (t.trade_date, t.created_at, t.id),
     )
     for txn in ordered:
@@ -77,6 +69,10 @@ def _apply_ratio_action(
             continue
         if txn.trade_date >= ex_date:
             continue  # trades on/after the ex-date already reflect the action
+        if txn.corporate_action_type and (
+            txn.corporate_action_ex_date is None or txn.corporate_action_ex_date >= ex_date
+        ):
+            raise AppError(409, "invalid_state", "The action must follow the previous effective date")
         new_quantity, new_price = _adjusted(
             action_type, txn.quantity, txn.unit_price, ratio
         )
@@ -86,25 +82,10 @@ def _apply_ratio_action(
             if new_price is not None
             else None
         )
-        gross_raw = (
-            new_quantity * new_price
-            if new_price is not None
-            else (new_quantity * (txn.unit_price or ZERO))
-        )
-        gross = quantize_for_storage(
-            gross_raw, "money", field="gross_amount"
-        ) if gross_raw is not None else None
-        fees = txn.fees_amount or ZERO
-        taxes = txn.taxes_amount or ZERO
-        net = (
-            quantize_for_storage(
-                _net_amount(txn.transaction_type, gross, fees, taxes),
-                "money",
-                field="net_amount",
-            )
-            if gross is not None
-            else None
-        )
+        # Changing share units does not change the amount settled on the trade.
+        gross = txn.gross_amount
+        if gross is None and txn.quantity is not None and txn.unit_price is not None:
+            gross = quantize_for_storage(txn.quantity * txn.unit_price, "money", field="gross_amount")
 
         before_status = txn.status
         txn.status = "superseded"
@@ -121,15 +102,17 @@ def _apply_ratio_action(
             unit_price_source=txn.unit_price_source,
             unit_price_as_of=txn.unit_price_as_of,
             gross_amount=gross,
-            fees_amount=fees,
-            taxes_amount=taxes,
-            net_amount=net,
+            fees_amount=txn.fees_amount,
+            taxes_amount=txn.taxes_amount,
+            net_amount=txn.net_amount,
             currency=txn.currency,
             provider_code=txn.provider_code,
-            external_id=txn.external_id,
+            external_id=None,  # The original row retains the unique provider identifier.
             sync_run_id=txn.sync_run_id,
             status="posted",
             supersedes_transaction_id=txn.id,
+            corporate_action_type=action_type,
+            corporate_action_ex_date=ex_date,
         )
         db.add(replacement)
         db.flush()
@@ -151,6 +134,8 @@ def _apply_ratio_action(
             after_state={
                 "supersedes_transaction_id": str(txn.id),
                 "trade_date": txn.trade_date.isoformat(),
+                "ex_date": ex_date.isoformat(),
+                "ratio": str(ratio),
                 "quantity": str(replacement.quantity) if replacement.quantity is not None else None,
                 "unit_price": str(replacement.unit_price) if replacement.unit_price is not None else None,
                 "gross_amount": str(replacement.gross_amount) if replacement.gross_amount is not None else None,

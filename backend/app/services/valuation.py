@@ -33,6 +33,7 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from dataclasses import dataclass, field
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -50,6 +51,7 @@ from app.schemas.valuation import (
     FxProvenanceOut,
     PositionValuationOut,
     PriceProvenanceOut,
+    UnconvertedReturnOut,
     ValuationHistoryOut,
     ValuationHistoryPointOut,
     ValuationOut,
@@ -124,6 +126,55 @@ def _is_stale_calendar(
     if isinstance(effective, datetime):
         effective = effective.date()
     return (valuation_date - effective).days > threshold_days
+
+
+@dataclass
+class _EffectiveLedger:
+    trades: list[Transaction] = field(default_factory=list)
+    last_actions: dict[uuid.UUID, date] = field(default_factory=dict)
+    unknown_action_dates: set[uuid.UUID] = field(default_factory=set)
+
+
+def _effective_ledger(db: Session, user_id: uuid.UUID, account_id: uuid.UUID, day: date) -> _EffectiveLedger:
+    """Select each active trade version in the share units effective on day."""
+    rows = db.scalars(
+        select(Transaction).where(
+            Transaction.user_id == user_id,
+            Transaction.account_id == account_id,
+            Transaction.status.in_(("posted", "superseded")),
+        )
+    ).all()
+    by_id = {row.id: row for row in rows}
+    selected = []
+    ledger = _EffectiveLedger()
+    for leaf in rows:
+        if leaf.status != "posted":
+            continue
+        chosen = cursor = leaf
+        while cursor.supersedes_transaction_id is not None:
+            parent = by_id.get(cursor.supersedes_transaction_id)
+            if parent is None:
+                break
+            if cursor.corporate_action_type and cursor.instrument_id is not None:
+                ex_date = cursor.corporate_action_ex_date
+                if ex_date is None and cursor.trade_date <= day:
+                    ledger.unknown_action_dates.add(cursor.instrument_id)
+                elif ex_date is not None:
+                    if ex_date > day:
+                        chosen = parent
+                    else:
+                        previous = ledger.last_actions.get(cursor.instrument_id)
+                        if previous is None or previous < ex_date:
+                            ledger.last_actions[cursor.instrument_id] = ex_date
+            cursor = parent
+        if chosen.trade_date <= day:
+            # Preserve original order among same-day buys when replacing a lot.
+            selected.append((chosen.trade_date, cursor.created_at, cursor.id, chosen))
+    ledger.trades = [
+        row for _, _, _, row in sorted(selected, key=lambda item: item[:3])
+        if row.instrument_id not in ledger.unknown_action_dates
+    ]
+    return ledger
 
 
 class _Valuer:
@@ -240,41 +291,29 @@ class _Valuer:
     # -- automatic account ----------------------------------------------------
 
     def _holdings_for_account(
-        self, account: Account
+        self, account: Account, ledger: _EffectiveLedger
     ) -> tuple[list[tuple[uuid.UUID, Decimal, str, date]], bool]:
-        """Return ([(instrument_id, quantity, source, as_of_date)], mixed_feed)."""
-        transactions = list(
-            self.db.scalars(
-                select(Transaction)
-                .where(
-                    Transaction.user_id == self.user.id,
-                    Transaction.account_id == account.id,
-                    Transaction.status == "posted",
-                )
-                .order_by(Transaction.trade_date, Transaction.created_at)
-            ).all()
-        )
+        transactions = ledger.trades
         snapshots = list(
             self.db.scalars(
                 select(PositionSnapshot)
                 .where(
                     PositionSnapshot.user_id == self.user.id,
                     PositionSnapshot.account_id == account.id,
+                    PositionSnapshot.as_of <= self.cutoff,
                 )
                 .order_by(
                     PositionSnapshot.as_of.desc(), PositionSnapshot.fetched_at.desc()
                 )
             ).all()
         )
-        if transactions and snapshots:
+        if (transactions or ledger.unknown_action_dates) and snapshots:
             return [], True
 
         if transactions:
             quantities: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
             latest_trade_date: dict[uuid.UUID, date] = {}
             for txn in transactions:
-                if txn.trade_date > self.valuation_date:
-                    continue
                 if txn.instrument_id is None:
                     continue
                 qty = txn.quantity if txn.quantity is not None else Decimal("0")
@@ -301,8 +340,6 @@ class _Valuer:
         if snapshots:
             latest_by_instrument: dict[uuid.UUID, PositionSnapshot] = {}
             for snap in snapshots:
-                if snap.as_of > self.cutoff:
-                    continue
                 if snap.instrument_id in latest_by_instrument:
                     continue
                 latest_by_instrument[snap.instrument_id] = snap
@@ -315,16 +352,17 @@ class _Valuer:
         return [], False
 
     def _value_automatic_account(
-        self, account: Account
+        self, account: Account, ledger: _EffectiveLedger
     ) -> tuple[list[PositionValuationOut], bool]:
-        holdings, mixed = self._holdings_for_account(account)
+        holdings, mixed = self._holdings_for_account(account, ledger)
         if mixed:
             return [], True
         positions: list[PositionValuationOut] = []
         for instrument_id, quantity, source, source_date in holdings:
             positions.append(
                 self._value_holding(
-                    account, instrument_id, quantity, source, source_date
+                    account, instrument_id, quantity, source, source_date,
+                    ledger.last_actions.get(instrument_id),
                 )
             )
         return positions, False
@@ -336,6 +374,7 @@ class _Valuer:
         quantity: Decimal,
         source: str,
         source_date: date,
+        action_date: date | None,
     ) -> PositionValuationOut:
         instrument = self.db.get(Instrument, instrument_id)
         currency = instrument.currency if instrument is not None else account.currency
@@ -343,7 +382,8 @@ class _Valuer:
         instrument_name = instrument.name if instrument is not None else None
 
         price = _latest_price(self.db, instrument_id, self.cutoff)
-        if price is None or instrument is None:
+        price_predates_action = price is not None and action_date is not None and price.as_of.date() < action_date
+        if price is None or instrument is None or price_predates_action:
             return PositionValuationOut(
                 account_id=account.id,
                 account_label=account.label,
@@ -365,6 +405,8 @@ class _Valuer:
                 price=None,
                 fx=None,
                 warning=(
+                    f"No price in the share units effective on {action_date} for {instrument_name or instrument_id}"
+                    if price_predates_action else
                     f"No price available for {instrument_name or instrument_id} on or before "
                     f"{self.valuation_date.isoformat()}"
                 ),
@@ -459,20 +501,8 @@ def _price_out(value: Decimal | None) -> Decimal | None:
 
 
 def _fifo_map_for_account(
-    db: Session, user_id: uuid.UUID, account_id: uuid.UUID, valuation_date: date
+    transactions: list[Transaction], valuation_date: date
 ) -> tuple[dict[uuid.UUID, FifoSummary], dict[uuid.UUID, bool], dict[uuid.UUID, date]]:
-    transactions = list(
-        db.scalars(
-            select(Transaction)
-            .where(
-                Transaction.user_id == user_id,
-                Transaction.account_id == account_id,
-                Transaction.status == "posted",
-                Transaction.trade_date <= valuation_date,
-            )
-            .order_by(Transaction.trade_date, Transaction.created_at)
-        ).all()
-    )
     events_by_inst: dict[uuid.UUID, list[LedgerEvent]] = defaultdict(list)
     user_entered_by_inst: dict[uuid.UUID, bool] = defaultdict(bool)
     latest_date_by_inst: dict[uuid.UUID, date] = {}
@@ -533,6 +563,9 @@ def compute_valuation(
     positions: list[PositionValuationOut] = []
     top_warnings: list[str] = []
     mixed_feed_count = 0
+    unknown_history = False
+    return_is_partial = False
+    unconverted_returns: list[UnconvertedReturnOut] = []
 
     invested_full = Decimal("0")
     unrealized_pnl_full = Decimal("0")
@@ -543,7 +576,14 @@ def compute_valuation(
         if account.entry_mode == "manual":
             positions.extend(valuer._value_manual_account(account))
         else:
-            account_positions, mixed = valuer._value_automatic_account(account)
+            ledger = _effective_ledger(db, user.id, account.id, valuation_date)
+            for instrument_id in sorted(ledger.unknown_action_dates):
+                unknown_history = True
+                top_warnings.append(
+                    f"{account.label}: excluded instrument {instrument_id} because "
+                    "its legacy corporate action has no recorded effective date"
+                )
+            account_positions, mixed = valuer._value_automatic_account(account, ledger)
             if mixed:
                 mixed_feed_count += 1
                 top_warnings.append(
@@ -552,83 +592,71 @@ def compute_valuation(
                 )
             else:
                 fifo_map, user_entered_map, _ = _fifo_map_for_account(
-                    db, user.id, account.id, valuation_date
+                    ledger.trades, valuation_date
                 )
-                open_inst_ids = {
-                    pos.instrument_id for pos in account_positions if pos.instrument_id
-                }
+                positions_by_id = {pos.instrument_id: pos for pos in account_positions}
                 for pos in account_positions:
-                    inst = (
-                        db.get(Instrument, pos.instrument_id)
-                        if pos.instrument_id
-                        else None
-                    )
+                    inst = db.get(Instrument, pos.instrument_id)
                     pos.symbol = inst.ticker if inst else None
-                    if pos.instrument_id and pos.instrument_id in fifo_map:
-                        fifo = fifo_map[pos.instrument_id]
-                        pos.is_user_entered = bool(
-                            user_entered_map.get(pos.instrument_id, False)
-                        )
-                        pos.average_buy_price = _price_out(fifo.average_buy_price)
-                        fx_rate = pos.fx.rate if pos.fx is not None else Decimal("1")
-                        if (
-                            pos.currency == valuer.reporting_currency
-                            or pos.fx is not None
-                        ):
-                            cost_inr = fifo.cost_basis_native * fx_rate
-                            realized_inr = fifo.realized_pnl_native * fx_rate
-                            divs_inr = fifo.dividends_native * fx_rate
-                            pos.cost_basis_inr = _money_out(cost_inr)
-                            pos.realized_pnl_inr = _money_out(realized_inr)
-                            pos.dividends_inr = _money_out(divs_inr)
-                            realized_pnl_full += realized_inr
-                            dividends_full += divs_inr
-                            if pos.status == "priced" and pos.value_inr is not None:
-                                qty = (
-                                    pos.quantity
-                                    if pos.quantity is not None
-                                    else Decimal("0")
-                                )
-                                price_val = (
-                                    pos.price.value
-                                    if pos.price is not None
-                                    else Decimal("0")
-                                )
-                                current_inr = qty * price_val * fx_rate
-                                unreal_inr = current_inr - cost_inr
-                                pos.unrealized_pnl_inr = _money_out(unreal_inr)
-                                pos.unrealized_pnl_pct = _pct_out(unreal_inr, cost_inr)
-                                invested_full += cost_inr
-                                unrealized_pnl_full += unreal_inr
-                # Also accumulate realized P&L and dividends for fully exited
-                # instruments (remaining qty == 0) in this account.
                 for inst_id, fifo in fifo_map.items():
-                    if inst_id in open_inst_ids:
-                        continue
-                    if fifo.realized_pnl_native == Decimal(
-                        "0"
-                    ) and fifo.dividends_native == Decimal("0"):
-                        continue
-                    inst = db.get(Instrument, inst_id)
-                    currency = inst.currency if inst is not None else account.currency
-                    if currency == valuer.reporting_currency:
-                        realized_pnl_full += fifo.realized_pnl_native
-                        dividends_full += fifo.dividends_native
+                    pos = positions_by_id.get(inst_id)
+                    if pos is not None:
+                        pos.is_user_entered = user_entered_map.get(inst_id, False)
+                        pos.average_buy_price = _price_out(fifo.average_buy_price)
+                        currency = pos.currency
+                        if pos.status != "priced":
+                            return_is_partial = True
                     else:
-                        fx = _latest_fx(
-                            db, currency, valuer.reporting_currency, valuation_date
-                        )
-                        if fx is not None:
-                            realized_pnl_full += fifo.realized_pnl_native * fx.rate
-                            dividends_full += fifo.dividends_native * fx.rate
+                        if not fifo.realized_pnl_native and not fifo.dividends_native:
+                            continue
+                        inst = db.get(Instrument, inst_id)
+                        currency = inst.currency if inst is not None else account.currency
+                    rate = Decimal("1")
+                    if currency != valuer.reporting_currency:
+                        fx = pos.fx if pos is not None else None
+                        if fx is None:
+                            fx = _latest_fx(db, currency, valuer.reporting_currency, valuation_date)
+                        if fx is None:
+                            if fifo.realized_pnl_native or fifo.dividends_native:
+                                unconverted_returns.append(UnconvertedReturnOut(
+                                    account_id=account.id,
+                                    instrument_id=inst_id,
+                                    currency=currency,
+                                    realized_pnl_native=_money_out(fifo.realized_pnl_native),
+                                    dividends_native=_money_out(fifo.dividends_native),
+                                ))
+                                top_warnings.append(
+                                    f"{account.label}: returns for {inst_id} have no "
+                                    f"{currency}/{valuer.reporting_currency} FX rate as of {valuation_date}"
+                                )
+                            return_is_partial = True
+                            continue
+                        rate = fx.rate
+                        if pos is None and _is_stale_calendar(fx.as_of, valuation_date, valuer.stale_days):
+                            top_warnings.append(
+                                f"{account.label}: returns for {inst_id} use stale "
+                                f"{currency}/{valuer.reporting_currency} FX from {fx.source} as of {fx.as_of}"
+                            )
+                    realized = fifo.realized_pnl_native * rate
+                    dividends = fifo.dividends_native * rate
+                    realized_pnl_full += realized
+                    dividends_full += dividends
+                    if pos is not None:
+                        cost = fifo.cost_basis_native * rate
+                        pos.cost_basis_inr = _money_out(cost)
+                        pos.realized_pnl_inr = _money_out(realized)
+                        pos.dividends_inr = _money_out(dividends)
+                        if pos.status == "priced" and pos.price is not None and pos.quantity is not None:
+                            unrealized = pos.quantity * pos.price.value * rate - cost
+                            invested_full += cost
+                            unrealized_pnl_full += unrealized
+                            pos.unrealized_pnl_inr = _money_out(unrealized)
+                            pos.unrealized_pnl_pct = _pct_out(unrealized, cost)
                 positions.extend(account_positions)
 
     # Aggregate return components stay at full precision until a single
     # ROUND_HALF_UP quantization at the presentation boundary (D-017). Manual
     # accounts never contribute to these accumulators (exclusion preserved).
-    # Note: realized/dividends/unrealized accumulators only see instruments
-    # with an open position (qty > 0) with an available FX path; this is the
-    # pre-existing Phase 1 aggregation semantics, preserved unchanged.
     total_return_full = unrealized_pnl_full + realized_pnl_full + dividends_full
 
     # Sum full-precision INR values, then round once at the presentation boundary.
@@ -791,7 +819,7 @@ def compute_valuation(
         raise AppError(422, "precision_overflow", str(exc)) from exc
 
     total_is_partial = (
-        unpriced_count > 0 or unconvertible_count > 0 or mixed_feed_count > 0
+        unpriced_count > 0 or unconvertible_count > 0 or mixed_feed_count > 0 or unknown_history
     )
     return ValuationOut(
         generated_at=datetime.now(timezone.utc),
@@ -804,6 +832,8 @@ def compute_valuation(
         realized_pnl_inr=realized_pnl_inr,
         dividends_inr=dividends_inr,
         total_return_inr=total_return_inr,
+        return_is_partial=return_is_partial or mixed_feed_count > 0 or unknown_history,
+        unconverted_returns=unconverted_returns,
         total_is_partial=total_is_partial,
         stale_count=stale_count,
         unpriced_count=unpriced_count,

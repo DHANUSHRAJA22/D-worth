@@ -203,7 +203,14 @@ class QuickAddOut(BaseModel):
     market_data_warnings: list[str] = Field(default_factory=list)
 
 
+class HoldingRefreshFailureOut(BaseModel):
+    instrument_id: uuid.UUID
+    label: str
+    reason: str
+
+
 class MarketRefreshOut(BaseModel):
+    failed_holdings: list[HoldingRefreshFailureOut] = Field(default_factory=list)
     status: Literal["succeeded", "partial", "failed"]
     refreshed_at: datetime
     prices_created: int

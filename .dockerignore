@@ -1,7 +1,8 @@
 # Environments and secrets
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+.git
+.opencode
 *.pem
 *.key
 

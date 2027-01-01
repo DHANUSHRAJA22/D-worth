@@ -46,6 +46,7 @@ from app.services.analytics import (
     xirr,
 )
 from app.schemas.common import DecimalInput, DecimalStr, OptionalDecimalStr
+from app.schemas.valuation import UnconvertedReturnOut
 from app.services.corporate_actions import (
     apply_bonus,
     apply_merger,
@@ -206,6 +207,8 @@ class AnalyticsSummary(BaseModel):
     realized_pnl_inr: OptionalDecimalStr
     dividends_inr: OptionalDecimalStr
     total_return_inr: OptionalDecimalStr
+    return_is_partial: bool
+    unconverted_returns: list[UnconvertedReturnOut]
     xirr: OptionalDecimalStr = Field(
         default=None, description="XIRR if terminal valuation available, else null"
     )
@@ -782,10 +785,10 @@ def _apply_corporate_action(
         _Transaction.user_id == user.id,
         _Transaction.status == "posted",
     )
-    transactions = list(db.scalars(stmt).all())
-    if not transactions:
+    transactions = list(db.scalars(stmt.order_by(_Transaction.id).with_for_update()).all())
+    if not transactions or len(transactions) != len(set(ids)):
         raise AppError(
-            404, "not_found", "No posted transactions found for the given ids"
+            404, "not_found", "One or more posted transactions were not found"
         )
     instrument_id = transactions[0].instrument_id
     if any(txn.instrument_id != instrument_id for txn in transactions):
@@ -938,7 +941,7 @@ def get_analytics_summary(
             xirr_percent = None
 
     # --- Risk metrics (graceful, insufficient_data instead of 500) ---------
-    warnings_list: list[str] = []
+    warnings_list: list[str] = list(valuation.warnings)
     twr_value: Decimal | None = None
     twr_percent: Decimal | None = None
     volatility_pct: str | None = None
@@ -1030,6 +1033,8 @@ def get_analytics_summary(
         realized_pnl_inr=valuation.realized_pnl_inr,
         dividends_inr=valuation.dividends_inr,
         total_return_inr=valuation.total_return_inr,
+        return_is_partial=valuation.return_is_partial,
+        unconverted_returns=valuation.unconverted_returns,
         xirr=xirr_value,
         xirr_percent=xirr_percent,
         twr=twr_value,

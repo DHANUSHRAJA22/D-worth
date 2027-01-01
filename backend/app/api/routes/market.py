@@ -92,4 +92,4 @@ def market_status(
     settings: Settings = Depends(get_app_settings),
 ) -> MarketStatusOut:
     """Provider configuration/freshness status (never includes keys)."""
-    return market_service.market_status(db, settings)
+    return market_service.market_status(db, settings, user)

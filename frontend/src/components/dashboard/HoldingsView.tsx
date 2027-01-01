@@ -55,7 +55,7 @@ export function HoldingsView() {
   const [assetFilter, setAssetFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("value-desc");
-  const [amountsHidden, setAmountsHidden] = useState(false);
+  const { amountsHidden, setAmountsHidden } = useDashboard();
 
   // The fetcher closes over nothing that changes; useApiResource refetches
   // whenever its deps ([dataVersion]) change.
@@ -250,14 +250,14 @@ export function HoldingsView() {
                 </div>
               </div>
 
-              <AllocationChart rows={valuation.by_asset_class ?? []} />
+              {!amountsHidden && <AllocationChart rows={valuation.by_asset_class ?? []} />}
 
               <PositionList positions={visiblePositions} amountsHidden={amountsHidden} />
 
-              <ValuationBreakdown
+              {!amountsHidden && <ValuationBreakdown
                 byAssetClass={valuation.by_asset_class ?? []}
                 byAccount={valuation.by_account ?? []}
-              />
+              />}
             </>
           )}
         </>

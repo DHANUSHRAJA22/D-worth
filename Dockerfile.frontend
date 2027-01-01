@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# D-worth frontend (Next.js) — Node 20, production build.
-FROM node:20-alpine AS builder
+# Build and test against a Node version supported by the locked toolchain.
+FROM node:24-alpine AS builder
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
@@ -9,7 +9,7 @@ WORKDIR /app
 
 # Install all dependencies (devDependencies such as TypeScript are required by next build).
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN npm ci --include=dev
 
 # Copy application source and configuration (Tailwind v4 uses CSS-first config in globals.css).
 COPY frontend/src ./src
@@ -25,7 +25,7 @@ ENV BACKEND_API_URL=$BACKEND_API_URL \
 RUN npm run build && npm prune --omit=dev
 
 # Runner stage.
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
