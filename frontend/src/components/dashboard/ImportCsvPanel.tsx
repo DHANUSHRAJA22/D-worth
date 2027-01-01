@@ -10,7 +10,6 @@ import {
   commitImportFile,
   previewCsvImport,
   previewImportFile,
-  refreshMarket,
 } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatDecimal, humanize } from "@/lib/format";
@@ -41,10 +40,8 @@ export function ImportCsvPanel() {
   const [csvText, setCsvText] = useState("");
   const [passwordNeeded, setPasswordNeeded] = useState(false);
   const [xlsxPassword, setXlsxPassword] = useState("");
-  const [refreshAfterImport, setRefreshAfterImport] = useState(true);
   const [preview, setPreview] = useState<ImportPreviewOut | null>(null);
   const [commitResult, setCommitResult] = useState<ImportCommitOut | null>(null);
-  const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,7 +64,6 @@ export function ImportCsvPanel() {
     }
     setError(null);
     setCommitResult(null);
-    setRefreshNote(null);
     setPreview(null);
     setPasswordNeeded(false);
     setXlsxPassword("");
@@ -83,7 +79,6 @@ export function ImportCsvPanel() {
     setBusy(true);
     setError(null);
     setCommitResult(null);
-    setRefreshNote(null);
     try {
       const result = selectedFile
         ? await previewImportFile({
@@ -108,7 +103,6 @@ export function ImportCsvPanel() {
     if (!selectedFile && !csvText.trim()) return;
     setBusy(true);
     setError(null);
-    setRefreshNote(null);
     try {
       const result = selectedFile
         ? await commitImportFile({
@@ -123,17 +117,6 @@ export function ImportCsvPanel() {
       setXlsxPassword("");
       setPasswordNeeded(false);
 
-      if (refreshAfterImport && result.imported_count > 0) {
-        try {
-          const ref = await refreshMarket();
-          setRefreshNote(
-            `Prices refreshed: ${ref.prices_created} created, ${ref.prices_skipped} skipped, ${ref.prices_failed} failed` +
-              (ref.fx_created > 0 ? ` · FX updated (${ref.fx_created})` : ""),
-          );
-        } catch (refErr) {
-          setRefreshNote(`Import saved, but automatic price refresh failed: ${errorMessage(refErr)}`);
-        }
-      }
       bumpDataVersion();
     } catch (err) {
       if (err instanceof ApiError && (err.code === "password_required" || err.code === "invalid_password")) {
@@ -257,22 +240,12 @@ export function ImportCsvPanel() {
             setXlsxPassword("");
             setPreview(null);
             setCommitResult(null);
-            setRefreshNote(null);
           }}
           placeholder="symbol,trade_date,quantity,unit_price,currency..."
           className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
         />
       </div>
 
-      <label className="mt-3 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
-        <input
-          type="checkbox"
-          checked={refreshAfterImport}
-          onChange={(event) => setRefreshAfterImport(event.target.checked)}
-          className="h-4 w-4 rounded border-slate-400 text-blue-600 focus:ring-blue-600"
-        />
-        Fetch live/EOD prices and FX rates automatically after import
-      </label>
 
       {error ? (
         <p
@@ -293,7 +266,6 @@ export function ImportCsvPanel() {
           {commitResult.provider_refs_attached ? (
             <span> · {commitResult.provider_refs_attached} price links attached.</span>
           ) : null}
-          {refreshNote ? <p className="mt-1 text-xs font-medium">{refreshNote}</p> : null}
           {commitResult.warnings.length > 0 ? (
             <p className="mt-1 text-xs">{commitResult.warnings.join(" ")}</p>
           ) : null}

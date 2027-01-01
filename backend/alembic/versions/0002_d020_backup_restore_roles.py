@@ -47,7 +47,7 @@ def upgrade() -> None:
             IF EXISTS (
                 SELECT 1 FROM pg_roles
                 WHERE rolname = 'dworth_restore'
-                  AND (NOT rolcanlogin OR rolsuper OR rolcreaterole
+                  AND (NOT rolcanlogin OR rolsuper OR NOT rolcreatedb OR rolcreaterole
                        OR rolinherit OR rolreplication OR rolbypassrls)
             ) THEN
                 RAISE EXCEPTION
@@ -98,10 +98,6 @@ def upgrade() -> None:
         $$;
         """
     )
-
-    # The restore operator may create an isolated target database, but no
-    # CREATE privilege or schema/table access is granted in the source DB.
-    op.execute("ALTER ROLE dworth_restore CREATEDB")
 
     # Database ACLs are local to the source/application database. PUBLIC's
     # existing TEMP grant is left unchanged; temp tables do not write persistent

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { refreshMarket } from "@/lib/api";
@@ -18,13 +18,14 @@ interface RefreshFeedback {
  * view refetches. Feedback is reported through a live region and is derived
  * strictly from the backend result — never a fabricated "live" claim.
  */
-export function useMarketRefresh() {
-  const { bumpDataVersion } = useDashboard();
+export function useMarketRefresh(bumpDataVersion: () => void) {
+  const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<RefreshFeedback | null>(null);
 
   async function refresh() {
-    if (busy) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setFeedback(null);
     try {
@@ -32,19 +33,23 @@ export function useMarketRefresh() {
       const summary = `${result.prices_created} prices created · ${result.prices_skipped} skipped · ${result.prices_failed} failed`;
       const fx = `FX: ${result.fx_created} created · ${result.fx_skipped} skipped`;
       const when = `Refreshed at ${formatDateTime(result.refreshed_at)}`;
-      if (result.status === "succeeded") {
+      const failed = (result.failed_holdings ?? []).map(
+        (holding) => `${holding.label}: ${holding.reason}`,
+      );
+      const issues = [...new Set([...failed, ...result.warnings])];
+      if (result.status === "succeeded" && issues.length === 0) {
         setFeedback({ tone: "success", title: "Prices refreshed", details: [summary, fx, when] });
-      } else if (result.status === "partial") {
+      } else if (result.status === "partial" || result.status === "succeeded") {
         setFeedback({
           tone: "warning",
           title: "Prices refreshed with issues",
-          details: [...result.warnings, summary, fx, when],
+          details: [...issues, summary, fx, when],
         });
       } else {
         setFeedback({
           tone: "error",
           title: "Price refresh failed",
-          details: [...result.warnings, summary, when],
+          details: [...issues, summary, when],
         });
       }
       // Refetch valuation/transactions/status even on partial/failed runs so
@@ -53,6 +58,7 @@ export function useMarketRefresh() {
     } catch (err) {
       setFeedback({ tone: "error", title: "Price refresh failed", details: [errorMessage(err)] });
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -90,7 +96,7 @@ interface RefreshPricesButtonProps {
 
 /** Refresh-prices control used in the app header and the Connections page. */
 export function RefreshPricesButton({ variant = "panel", className = "" }: RefreshPricesButtonProps) {
-  const { busy, refresh, feedback } = useMarketRefresh();
+  const { marketRefresh: { busy, refresh, feedback } } = useDashboard();
   const [panelOpen, setPanelOpen] = useState(false);
 
   if (variant === "panel") {
@@ -137,7 +143,7 @@ export function RefreshPricesButton({ variant = "panel", className = "" }: Refre
       <button
         type="button"
         onClick={() => {
-          if (feedback) setPanelOpen((open) => !open);
+          setPanelOpen(true);
           void refresh();
         }}
         disabled={busy}
@@ -166,6 +172,9 @@ export function RefreshPricesButton({ variant = "panel", className = "" }: Refre
       {feedback && panelOpen ? (
         <div className="absolute right-0 top-11 z-40 w-72">
           <FeedbackPanel feedback={feedback} />
+          <button type="button" onClick={() => setPanelOpen(false)} className="mt-1 rounded bg-white px-3 py-1 text-xs text-slate-900 shadow">
+            Dismiss refresh result
+          </button>
         </div>
       ) : null}
     </div>

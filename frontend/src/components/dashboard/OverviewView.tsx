@@ -79,7 +79,7 @@ function KpiCard({
 export function OverviewView() {
   const { user, dataVersion, openAddInvestment } = useDashboard();
   const [greeting, setGreeting] = useState<string | null>(null);
-  const [amountsHidden, setAmountsHidden] = useState(false);
+  const { amountsHidden, setAmountsHidden } = useDashboard();
   const [historyRange, setHistoryRange] = useState<HistoryRange>("1M");
 
   // Time-of-day greeting is client-local; compute after mount to avoid any
@@ -179,12 +179,12 @@ export function OverviewView() {
       </div>
 
       {/* Pinned ESOP widget */}
-      <EsopPinnedWidgetCard
+      {!amountsHidden && <EsopPinnedWidgetCard
         widget={esopWidget}
         loading={esopRes.status === "loading" && !esopRes.data}
         error={esopRes.error ?? null}
         onRetry={esopRes.reload}
-      />
+      />}
 
       {/* Valuation error blocks the hero and KPIs */}
       {valuationRes.status === "error" && !valuation ? (
@@ -256,12 +256,12 @@ export function OverviewView() {
                           ? formatInr(totalAssets)
                           : "—"}
                     </p>
-                    {portfolioAssets !== null && (
+                    {!amountsHidden && portfolioAssets !== null && (
                       <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                         Portfolio: {formatInr(portfolioAssets)}
                       </p>
                     )}
-                    {esopVestedValue !== null && (
+                    {!amountsHidden && esopVestedValue !== null && (
                       <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
                         ESOP vested: {formatInr(esopVestedValue)}
                       </p>
@@ -278,7 +278,7 @@ export function OverviewView() {
                           ? formatInr(totalLiabilities)
                           : "—"}
                     </p>
-                    {esopUnvestedShares !== null && esopUnvestedValue !== null && !isZeroDecimal(esopUnvestedShares) && (
+                    {!amountsHidden && esopUnvestedShares !== null && esopUnvestedValue !== null && !isZeroDecimal(esopUnvestedShares) && (
                       <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-400">
                         ESOP unvested: {formatShares(esopUnvestedShares)} · {formatInr(esopUnvestedValue)} (excluded from Net Worth)
                       </p>
@@ -363,6 +363,21 @@ export function OverviewView() {
                 are not included in the valuation total; see the warnings below.
               </Notice>
             ) : null}
+            {valuation.return_is_partial && (
+              <Notice tone="warning" title="Partial investment return" className="mt-4">
+                The INR return includes only amounts with a recorded exchange rate.
+                {!amountsHidden && valuation.unconverted_returns?.length ? (
+                  <ul className="mt-1 list-disc pl-5">
+                    {valuation.unconverted_returns.map((item) => (
+                      <li key={`${item.account_id}-${item.instrument_id}-${item.currency}`}>
+                        {item.currency} realized P&amp;L {formatDecimal(item.realized_pnl_native)}
+                        {" ? "}dividends {formatDecimal(item.dividends_native)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </Notice>
+            )}
             {valuation.stale_count > 0 ? (
               <Notice
                 tone="warning"
@@ -373,7 +388,7 @@ export function OverviewView() {
                 position. They are never shown as live.
               </Notice>
             ) : null}
-            {allWarnings.length > 0 ? (
+            {!amountsHidden && allWarnings.length > 0 ? (
               <div className="mt-4">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Warnings</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-amber-900 dark:text-amber-200">
@@ -406,13 +421,13 @@ export function OverviewView() {
                 hint="Unrealized · FIFO cost basis vs recorded market prices"
               />
               <KpiCard
-                label="Total return"
+                label={valuation.return_is_partial ? "Total return (partial)" : "Total return"}
                 value={amountsHidden ? "••••" : valuation.total_return_inr ? formatInr(valuation.total_return_inr) : "—"}
                 valueClassName={amountsHidden ? undefined : pnlColorClasses(valuation.total_return_inr)}
                 hint="Unrealized + realized + dividends"
               />
               <KpiCard
-                label="Realized & dividends"
+                label={valuation.return_is_partial ? "Realized & dividends (partial)" : "Realized & dividends"}
                 value={
                   amountsHidden
                     ? "••••"
@@ -462,8 +477,8 @@ export function OverviewView() {
             </div>
           </section>
 
-          {/* Charts */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          {/* Omit charts from the DOM, including tooltips and accessible labels. */}
+          {!amountsHidden && <div className="grid gap-4 lg:grid-cols-2">
             <AllocationChart rows={valuation.by_asset_class ?? []} />
             <div>
               <NetWorthHistoryChart
@@ -485,7 +500,7 @@ export function OverviewView() {
                 </p>
               ) : null}
             </div>
-          </div>
+          </div>}
 
           {!amountsHidden && positions.length > 0 ? (
             <HoldingsPnlChart positions={positions} />
@@ -526,7 +541,7 @@ export function OverviewView() {
                             : position.asset_class
                               ? humanize(position.asset_class)
                               : position.account_label}
-                          {position.quantity !== null
+                          {!amountsHidden && position.quantity !== null
                             ? ` · ${formatDecimal(trimTrailingZeros(position.quantity))} @ ${position.currency}`
                             : ""}
                         </p>
@@ -535,7 +550,7 @@ export function OverviewView() {
                         <p className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {amountsHidden ? "••••" : position.value_inr ? formatInr(position.value_inr) : "—"}
                         </p>
-                        {percentDisplay(position.unrealized_pnl_pct) !== null ? (
+                        {!amountsHidden && percentDisplay(position.unrealized_pnl_pct) !== null ? (
                           <p className={`font-mono text-xs ${pnlColorClasses(position.unrealized_pnl_inr)}`}>
                             {withPercentSuffix(position.unrealized_pnl_pct ?? "")}
                           </p>

@@ -16,10 +16,13 @@ export const APP_URL = `postgresql+psycopg://dworth_app@${E2E_PGHOST}:${E2E_PGPO
 
 export const FRONTEND_DIR = process.cwd();
 export const BACKEND_DIR = path.resolve(process.cwd(), "..", "backend");
-export const BACKEND_PYTHON = path.join(BACKEND_DIR, ".venv", "Scripts", "python.exe");
+export const BACKEND_PYTHON = process.platform === "win32"
+  ? path.join(BACKEND_DIR, ".venv", "Scripts", "python.exe")
+  : path.join(BACKEND_DIR, ".venv", "bin", "python");
 
-function pgBinDir(): string {
+function pgBinDir(): string | undefined {
   if (process.env.DWORTH_E2E_PGBIN) return process.env.DWORTH_E2E_PGBIN;
+  if (process.platform !== "win32") return undefined;
   const localAppData = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
   return path.join(localAppData, "Tools", "pg17", "bin");
 }
@@ -35,6 +38,6 @@ export function baseEnv(): NodeJS.ProcessEnv {
     if (value !== undefined) env[key] = value;
   }
   const nodeBinDir = path.dirname(process.execPath);
-  env.PATH = `${pgBinDir()};${nodeBinDir};${env.PATH ?? ""}`;
+  env.PATH = [pgBinDir(), nodeBinDir, env.PATH].filter(Boolean).join(path.delimiter);
   return env;
 }

@@ -40,6 +40,7 @@ from app.core.config import Settings
 from app.core.decimals import PrecisionError, quantize_for_storage, validate_numeric
 from app.core.errors import AppError
 from app.core.market_symbols import normalize_indian_exchange, normalize_indian_symbol
+from app.models.audit import AuditLog
 from app.models.identity import User
 from app.models.ledger import Transaction
 from app.models.market import FxRate, MarketInstrument, Price
@@ -58,6 +59,7 @@ from app.providers.tejhq import (
 )
 from app.providers.twelvedata import TWELVEDATA_PROVIDER
 from app.schemas.market import (
+    HoldingRefreshFailureOut,
     MarketCandidateOut,
     MarketCatalogStatusOut,
     MarketProviderStatusOut,
@@ -90,19 +92,16 @@ _tejhq_status_cache: tuple[datetime, object] | None = None
 _tejhq_snapshot_cache: dict[str, dict[str, list[TejHQSymbol]]] | None = None
 _amfi_cache: tuple[datetime, list] | None = None
 _us_search_cache: "OrderedDict[str, tuple[datetime, list]]" = OrderedDict()
-_last_refresh_at: datetime | None = None
 
 
 def reset_market_caches() -> None:
     """Clear process-local provider caches (used by tests and app startup)."""
     global _tejhq_status_cache, _tejhq_snapshot_cache, _amfi_cache, _us_search_cache
-    global _last_refresh_at
     with _cache_lock:
         _tejhq_status_cache = None
         _tejhq_snapshot_cache = None
         _amfi_cache = None
         _us_search_cache = OrderedDict()
-        _last_refresh_at = None
 
 
 def _utcnow() -> datetime:
@@ -2197,7 +2196,7 @@ def _refresh_one_instrument(
             exchange, sym, status.trading_date, window_days=10
         )
         if row is None:
-            return "skipped"
+            raise ProviderError("No closing price returned for this holding")
         as_of = tejhq_eod_as_of(row.date)
         if ("eod_close", TEJHQ_PROVIDER, as_of) in existing:
             return "skipped"
@@ -2223,7 +2222,7 @@ def _refresh_one_instrument(
             if scheme.scheme_code == external:
                 match = scheme
         if match is None:
-            return "skipped"
+            raise ProviderError("No NAV returned for this scheme")
         as_of = datetime.combine(match.nav_date, _AMFI_EOD_TIME, tzinfo=timezone.utc)
         if ("nav", AMFI_PROVIDER, as_of) in existing:
             return "skipped"
@@ -2310,10 +2309,11 @@ def _refresh_one_instrument(
 
 
 def refresh_market(db: Session, settings: Settings, user: User) -> MarketRefreshOut:
-    global _last_refresh_at
     refreshed_at = _utcnow()
     warnings: list[str] = []
-    prices_created = prices_skipped = prices_failed = 0
+    created_holdings: list[Instrument] = []
+    failed_holdings: list[HoldingRefreshFailureOut] = []
+    prices_skipped = 0
     fx_created = fx_skipped = 0
 
     instruments = _held_instruments(db, user)
@@ -2335,31 +2335,31 @@ def refresh_market(db: Session, settings: Settings, user: User) -> MarketRefresh
         try:
             amfi_rows = _ensure_mf_catalog(db, settings)
         except (AppError, ProviderError) as exc:
+            amfi_rows = []
             warnings.append(f"AMFI catalog unavailable: {safe_error_summary(exc)}")
 
     for instrument in instruments:
         try:
-            outcome = _refresh_one_instrument(
-                db, settings, instrument, refs_map.get(instrument.id, []), amfi_rows
-            )
+            # Isolate flush errors so a failed holding cannot discard its peers.
+            with db.begin_nested():
+                outcome = _refresh_one_instrument(
+                    db, settings, instrument, refs_map.get(instrument.id, []), amfi_rows
+                )
+            if outcome == "created":
+                created_holdings.append(instrument)
+                continue
+            if outcome == "skipped":
+                prices_skipped += 1
+                continue
+            reason = "Provider did not return a usable quote"
         except (ProviderError, AppError) as exc:
-            prices_failed += 1
-            warnings.append(
-                f"{instrument.ticker or instrument.id}: {safe_error_summary(exc)}"
-            )
-            continue
-        except Exception as exc:  # noqa: BLE001 - per-instrument isolation
-            prices_failed += 1
-            warnings.append(
-                f"{instrument.ticker or instrument.id}: {safe_error_summary(exc)}"
-            )
-            continue
-        if outcome == "created":
-            prices_created += 1
-        elif outcome == "skipped":
-            prices_skipped += 1
-        else:
-            prices_failed += 1
+            reason = safe_error_summary(exc)
+        except Exception:  # isolate unexpected failures without exposing database details
+            reason = "Could not record a new quote"
+
+        failed_holdings.append(HoldingRefreshFailureOut(
+            instrument_id=instrument.id, label=instrument.ticker or instrument.name, reason=reason,
+        ))
 
     # USD/INR reference FX when the user holds USD assets.
     holds_usd = any(
@@ -2378,54 +2378,68 @@ def refresh_market(db: Session, settings: Settings, user: User) -> MarketRefresh
             )
         else:
             try:
-                rates = list(frankfurter.fetch_rates())
-                for fx in rates:
-                    existing_fx = db.scalar(
-                        select(FxRate.id).where(
-                            FxRate.base_currency == fx.base_currency,
-                            FxRate.quote_currency == fx.quote_currency,
-                            FxRate.source == fx.source,
-                            FxRate.as_of == fx.as_of,
+                with db.begin_nested():
+                    rates = list(frankfurter.fetch_rates())
+                    if not rates:
+                        raise ProviderError("No USD/INR rate returned")
+                    for fx in rates:
+                        existing_fx = db.scalar(
+                            select(FxRate.id).where(
+                                FxRate.base_currency == fx.base_currency,
+                                FxRate.quote_currency == fx.quote_currency,
+                                FxRate.source == fx.source,
+                                FxRate.as_of == fx.as_of,
+                            )
                         )
-                    )
-                    if existing_fx is not None:
-                        fx_skipped += 1
-                        continue
-                    db.add(
-                        FxRate(
-                            base_currency=fx.base_currency,
-                            quote_currency=fx.quote_currency,
-                            rate=validate_numeric(fx.rate, "fx", field="fx_rate"),
-                            as_of=fx.as_of,
-                            fetched_at=_utcnow(),
-                            source=fx.source,
-                            freshness=fx.freshness,
-                            provider_ref=fx.provider_ref,
+                        if existing_fx is not None:
+                            fx_skipped += 1
+                            continue
+                        db.add(
+                            FxRate(
+                                base_currency=fx.base_currency,
+                                quote_currency=fx.quote_currency,
+                                rate=validate_numeric(fx.rate, "fx", field="fx_rate"),
+                                as_of=fx.as_of,
+                                fetched_at=_utcnow(),
+                                source=fx.source,
+                                freshness=fx.freshness,
+                                provider_ref=fx.provider_ref,
+                            )
                         )
-                    )
-                    fx_created += 1
-            except ProviderError as exc:
-                warnings.append(f"USD/INR FX refresh failed: {safe_error_summary(exc)}")
+                        fx_created += 1
+            except (ProviderError, PrecisionError, IntegrityError):
+                fx_created = 0
+                warnings.append("USD/INR FX refresh failed; recorded rates remain available")
 
+    write_audit(
+        db, user_id=user.id, actor="user", entity_type="market_refresh",
+        entity_id=user.id, action="refresh", after_state={"refreshed_at": refreshed_at},
+    )
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        warnings.append("Some refreshed prices could not be saved")
+        for instrument in created_holdings:
+            failed_holdings.append(HoldingRefreshFailureOut(
+                instrument_id=instrument.id, label=instrument.ticker or instrument.name,
+                reason="Could not save the refreshed quote",
+            ))
+        created_holdings.clear()
+        fx_created = 0
+        warnings.append("Refresh could not be saved")
 
-    if prices_failed and (prices_created or prices_skipped):
-        status = "partial"
-    elif prices_failed:
-        status = "failed"
+    prices_created = len(created_holdings)
+    if failed_holdings or warnings:
+        status = "partial" if prices_created or prices_skipped or fx_created or fx_skipped else "failed"
     else:
         status = "succeeded"
-    _last_refresh_at = refreshed_at
     return MarketRefreshOut(
         status=status,  # type: ignore[arg-type]
         refreshed_at=refreshed_at,
         prices_created=prices_created,
         prices_skipped=prices_skipped,
-        prices_failed=prices_failed,
+        prices_failed=len(failed_holdings),
+        failed_holdings=failed_holdings,
         fx_created=fx_created,
         fx_skipped=fx_skipped,
         warnings=warnings,
@@ -2435,7 +2449,7 @@ def refresh_market(db: Session, settings: Settings, user: User) -> MarketRefresh
 # --- status ----------------------------------------------------------------------------
 
 
-def market_status(db: Session, settings: Settings) -> MarketStatusOut:
+def market_status(db: Session, settings: Settings, user: User) -> MarketStatusOut:
     providers: list[MarketProviderStatusOut] = []
 
     tejhq_has_key = bool(
@@ -2554,21 +2568,12 @@ def market_status(db: Session, settings: Settings) -> MarketStatusOut:
         )
     )
 
-    last_refresh = _last_refresh_at
-    if last_refresh is None:
-        last_refresh = db.scalar(
-            select(func.max(Price.fetched_at)).where(
-                Price.source.in_(
-                    (
-                        TEJHQ_PROVIDER,
-                        AMFI_PROVIDER,
-                        TWELVEDATA_PROVIDER,
-                        FINNHUB_PROVIDER,
-                        COINGECKO_PROVIDER,
-                    )
-                )
-            )
+    last_refresh = db.scalar(
+        select(func.max(AuditLog.occurred_at)).where(
+            AuditLog.user_id == user.id, AuditLog.entity_type == "market_refresh",
+            AuditLog.action == "refresh",
         )
+    )
 
     warnings: list[str] = []
     if not market_registry.market_provider_configured(TWELVEDATA_PROVIDER, settings):

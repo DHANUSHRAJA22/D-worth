@@ -88,6 +88,14 @@ class AccountBreakdownOut(BaseModel):
     unconvertible_count: int
 
 
+class UnconvertedReturnOut(BaseModel):
+    account_id: uuid.UUID
+    instrument_id: uuid.UUID
+    currency: str
+    realized_pnl_native: DecimalStr
+    dividends_native: DecimalStr
+
+
 class ValuationOut(BaseModel):
     generated_at: datetime
     valuation_date: date
@@ -99,6 +107,8 @@ class ValuationOut(BaseModel):
     realized_pnl_inr: DecimalStr = Decimal("0.0000")
     dividends_inr: DecimalStr = Decimal("0.0000")
     total_return_inr: DecimalStr = Decimal("0.0000")
+    return_is_partial: bool = False
+    unconverted_returns: list[UnconvertedReturnOut] = []
     total_is_partial: bool
     stale_count: int = 0
     unpriced_count: int

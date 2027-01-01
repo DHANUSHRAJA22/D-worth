@@ -242,6 +242,18 @@ export function PositionList({ positions, amountsHidden = false }: PositionListP
     );
   }
 
+  if (amountsHidden) {
+    return (
+      <ul className="divide-y rounded-xl bg-white p-4 dark:bg-slate-900">
+        {positions.map((position, index) => (
+          <li className="py-2" key={positionKey(position, index)}>
+            <HoldingIdentity position={position} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
     <>
       {/* Desktop table */}

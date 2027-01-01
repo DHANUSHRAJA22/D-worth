@@ -145,6 +145,9 @@ def generate_portfolio_report(
         "realized_pnl_inr": _money(val.realized_pnl_inr),
         "dividends_inr": _money(val.dividends_inr),
         "total_return_inr": _money(val.total_return_inr),
+        "return_is_partial": val.return_is_partial,
+        "unconverted_returns": [r.model_dump(mode="json") for r in val.unconverted_returns],
+        "warnings": val.warnings,
         "total_is_partial": val.total_is_partial,
         "by_asset_class": [
             {

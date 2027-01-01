@@ -2,10 +2,15 @@
 
 import { createContext, useContext } from "react";
 
+import type { Dispatch, SetStateAction } from "react";
+import type { useMarketRefresh } from "./RefreshPricesButton";
 import type { UserOut } from "@/lib/types";
 
 export interface DashboardContextValue {
   user: UserOut;
+  amountsHidden: boolean;
+  setAmountsHidden: Dispatch<SetStateAction<boolean>>;
+  marketRefresh: ReturnType<typeof useMarketRefresh>;
   /** Bumped after any mutation or market refresh so views refetch fresh data. */
   dataVersion: number;
   bumpDataVersion: () => void;

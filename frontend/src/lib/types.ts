@@ -178,6 +178,14 @@ export interface ValuationOut {
   valuation_date: string;
   reporting_currency: string;
   total_inr: string;
+  return_is_partial?: boolean;
+  unconverted_returns?: {
+    account_id: string;
+    instrument_id: string;
+    currency: string;
+    realized_pnl_native: string;
+    dividends_native: string;
+  }[];
   invested_inr?: string;
   unrealized_pnl_inr?: string;
   unrealized_pnl_pct?: string | null;
@@ -352,6 +360,7 @@ export interface QuickAddHoldingResultOut {
 }
 
 export interface MarketRefreshOut {
+  failed_holdings?: { instrument_id: string; label: string; reason: string }[];
   status: "succeeded" | "partial" | "failed" | string;
   refreshed_at: string;
   prices_created: number;

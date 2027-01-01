@@ -169,6 +169,8 @@ class Transaction(Base):
         ForeignKey("transactions.id", ondelete="RESTRICT"),
         nullable=True,
     )
+    corporate_action_type: Mapped[str | None] = mapped_column(String(32))
+    corporate_action_ex_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

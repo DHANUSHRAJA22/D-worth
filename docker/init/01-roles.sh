@@ -19,6 +19,16 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dworth_app')
 SELECT format('ALTER ROLE dworth_app WITH PASSWORD %L', :'app_pw')
 \gexec
 
+-- Cluster roles are provisioned by the administrator, before the migration
+-- owner establishes database-scoped grants. Credentials for backup/restore
+-- are provisioned separately by the operator.
+SELECT 'CREATE ROLE dworth_backup LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dworth_backup')
+\gexec
+SELECT 'CREATE ROLE dworth_restore LOGIN NOSUPERUSER CREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dworth_restore')
+\gexec
+
 ALTER DATABASE dworth OWNER TO dworth_owner;
 EOSQL
 
