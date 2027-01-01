@@ -1,4 +1,5 @@
 # D-worth
+<<<<<<< HEAD
 
 Personal wealth and portfolio tracking platform: a unified dashboard to
 monitor, analyze and understand a complete financial portfolio across Indian
@@ -147,3 +148,6 @@ Playwright resets the dedicated `dworth_e2e` database via `backend/scripts/e2e_s
 ## Backups and restore (D-020)
 
 See [docs/operations/BACKUP_RESTORE.md](docs/operations/BACKUP_RESTORE.md).
+=======
+portfolio Tracking App
+>>>>>>> origin/main
