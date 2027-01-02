@@ -60,9 +60,20 @@ def upgrade() -> None:
                 WHERE membership.member IN (
                     SELECT oid FROM pg_roles
                     WHERE rolname IN ('dworth_backup', 'dworth_restore')
-                ) OR membership.roleid IN (
-                    SELECT oid FROM pg_roles
-                    WHERE rolname IN ('dworth_backup', 'dworth_restore')
+                ) OR (
+                    membership.roleid IN (
+                        SELECT oid FROM pg_roles
+                        WHERE rolname IN ('dworth_backup', 'dworth_restore')
+                    )
+                    -- PostgreSQL 16+ / managed Neon automatically grants ADMIN
+                    -- ownership of a newly created role to current_user; reject
+                    -- any other membership or non-admin grant.
+                    AND NOT (
+                        membership.member = (
+                            SELECT oid FROM pg_roles WHERE rolname = current_user
+                        )
+                        AND membership.admin_option
+                    )
                 )
             ) THEN
                 RAISE EXCEPTION
