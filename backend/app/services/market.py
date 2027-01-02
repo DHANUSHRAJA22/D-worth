@@ -88,6 +88,8 @@ _US_EOD_TIME = time(21, 0)  # US equity close convention (16:00 ET ~ 20/21 UTC)
 _AMFI_EOD_TIME = time(18, 0)  # AMFI publishes daily EOD NAVs (23:30 IST)
 
 _cache_lock = Lock()
+_refresh_lock_guard = Lock()
+_refresh_locks_by_user: dict[uuid.UUID, Lock] = {}
 _tejhq_status_cache: tuple[datetime, object] | None = None
 _tejhq_snapshot_cache: dict[str, dict[str, list[TejHQSymbol]]] | None = None
 _amfi_cache: tuple[datetime, list] | None = None
@@ -2308,7 +2310,30 @@ def _refresh_one_instrument(
     return "created"
 
 
+def _user_refresh_lock(user_id: uuid.UUID) -> Lock:
+    with _refresh_lock_guard:
+        lock = _refresh_locks_by_user.get(user_id)
+        if lock is None:
+            lock = Lock()
+            _refresh_locks_by_user[user_id] = lock
+        return lock
+
+
 def refresh_market(db: Session, settings: Settings, user: User) -> MarketRefreshOut:
+    lock = _user_refresh_lock(user.id)
+    if not lock.acquire(blocking=False):
+        raise AppError(
+            409,
+            "refresh_in_progress",
+            "A market price refresh is already running for your account.",
+        )
+    try:
+        return _refresh_market_inner(db, settings, user)
+    finally:
+        lock.release()
+
+
+def _refresh_market_inner(db: Session, settings: Settings, user: User) -> MarketRefreshOut:
     refreshed_at = _utcnow()
     warnings: list[str] = []
     created_holdings: list[Instrument] = []

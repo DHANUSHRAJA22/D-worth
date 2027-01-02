@@ -14,6 +14,21 @@ from app.models.cards import (
     CardSyncSource,
 )
 from app.models.corporate_actions import CorporateAction
+from app.models.decision_platform import (
+    AIConsentLog,
+    AIProviderConfig,
+    AnalyzedDocument,
+    DecisionEntry,
+    DocumentClaim,
+    ExposureProfile,
+    FeatureUsageLog,
+    FinancialScenario,
+    ImmuneFinding,
+    LiquidityProfile,
+    ReconciliationBatch,
+    ReconciliationItem,
+    UserEntitlement,
+)
 from app.models.esop import EsopGrant
 from app.models.goals import FinancialGoal, Goal, GoalContribution
 from app.models.identity import User, UserSession
@@ -42,9 +57,12 @@ from app.models.recurring import RecurringExecution, RecurringRule
 from app.models.tax_rules import TaxRule, TaxRuleVersion
 
 __all__ = [
+    "AIConsentLog",
+    "AIProviderConfig",
     "Account",
     "Alert",
     "AlertNotification",
+    "AnalyzedDocument",
     "AuditLog",
     "BankCard",
     "BankHoliday",
@@ -56,16 +74,23 @@ __all__ = [
     "CardSyncSource",
     "CorporateAction",
     "DataProvider",
+    "DecisionEntry",
+    "DocumentClaim",
     "EsopGrant",
+    "ExposureProfile",
+    "FeatureUsageLog",
     "FinancialCalendarEvent",
     "FinancialGoal",
+    "FinancialScenario",
     "FxRate",
     "Goal",
     "GoalContribution",
+    "ImmuneFinding",
     "IngestionRecord",
     "Instrument",
     "InstrumentProviderRef",
     "Liability",
+    "LiquidityProfile",
     "MarketInstrument",
     "ManualValuation",
     "MoneyAchievement",
@@ -79,6 +104,8 @@ __all__ = [
     "PositionSnapshot",
     "Price",
     "ProviderAccountLink",
+    "ReconciliationBatch",
+    "ReconciliationItem",
     "RecurringExecution",
     "RecurringRule",
     "SyncRun",
@@ -86,5 +113,6 @@ __all__ = [
     "TaxRuleVersion",
     "Transaction",
     "User",
+    "UserEntitlement",
     "UserSession",
 ]

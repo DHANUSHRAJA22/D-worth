@@ -1,0 +1,47 @@
+name: D-worth CI
+
+on:
+  push:
+    branches: [main, feature/personal-release]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: |
+          pip install uv
+          uv sync --frozen
+      - name: Run unit & financial correctness tests
+        env:
+          DWORTH_APP_ENV: test
+          DWORTH_COOKIE_SECURE: "false"
+          DWORTH_DATABASE_URL: postgresql+psycopg://dworth_app:test@127.0.0.1:5432/dworth_test
+        run: |
+          .venv/bin/python -m pytest tests/test_cost_basis.py tests/test_decimals.py tests/test_config_security.py --noconftest -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

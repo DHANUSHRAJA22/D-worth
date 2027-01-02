@@ -204,6 +204,15 @@ h2,
 .karu-confetti { animation: karuConfetti 1.4s ease-out infinite; }
 .karu-arm-wave { transform-origin: 76px 66px; animation: karuWave 1.4s ease-in-out infinite; }
 
+/* Global Privacy Mode fallback: ensures monetary figures inside tables,
+   charts, and cards across every module are obscured when Hide amounts is active. */
+[data-privacy-hidden="true"] .dw-money,
+[data-privacy-hidden="true"] .recharts-wrapper {
+  filter: blur(8px);
+  user-select: none;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

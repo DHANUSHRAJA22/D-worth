@@ -155,6 +155,17 @@ const NAV_ITEMS: NavItem[] = [
       </svg>
     ),
   },
+  {
+    href: "/dashboard/decisions",
+    label: "Decision Lab",
+    shortLabel: "Lab",
+    icon: (
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M7.5 3h5M8.5 3v4.5L4 15a2 2 0 0 0 1.7 3h8.6a2 2 0 0 0 1.7-3l-4.5-7.5V3" />
+        <path d="M6.5 13h7" />
+      </svg>
+    ),
+  },
 ];
 
 const MOBILE_PRIMARY_HREFS = [
@@ -170,7 +181,7 @@ function isRouteActive(pathname: string, href: string) {
     : pathname.startsWith(href);
 }
 
-function BrandMark() {
+function BrandMark({ compactMobile = false }: { compactMobile?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
       <span
@@ -181,7 +192,7 @@ function BrandMark() {
           <path d="M4 14.5 8 9l3 3.5L16 5.5" />
         </svg>
       </span>
-      <span className="dw-display whitespace-nowrap text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+      <span className={`dw-display whitespace-nowrap text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50 ${compactMobile ? "hidden sm:inline" : ""}`}>
         D-worth
       </span>
     </span>
@@ -382,6 +393,13 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const marketRefresh = useMarketRefresh(bumpDataVersion);
   const [amountsHidden, setAmountsHidden] = useState(false);
 
+  useEffect(() => {
+    document.documentElement.dataset.privacyHidden = amountsHidden ? "true" : "false";
+    return () => {
+      delete document.documentElement.dataset.privacyHidden;
+    };
+  }, [amountsHidden]);
+
   const handleUnauthorized = useCallback(() => {
     router.replace("/sign-in");
   }, [router]);
@@ -441,7 +459,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         fixtureMode,
       }}
     >
-      <div className="min-h-screen bg-[var(--dw-canvas)]">
+      <div className="min-h-screen bg-[var(--dw-canvas)]" data-privacy-hidden={amountsHidden ? "true" : "false"}>
         {/* Desktop left rail (solid architectural surface) */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-[var(--dw-border-color)] bg-[var(--dw-surface)] px-3.5 py-5 md:flex">
           <Link href="/dashboard" className="rounded-lg px-2 py-1">
@@ -475,10 +493,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <header className="sticky top-0 z-30 border-b border-[var(--dw-border-color)] bg-[var(--dw-canvas)]">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6 lg:px-8">
               <Link href="/dashboard" aria-label="D-worth home" className="shrink-0 md:hidden">
-                <BrandMark />
+                <BrandMark compactMobile />
               </Link>
               <div className="hidden md:block" aria-hidden="true" />
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                 <button
                   type="button"
                   onClick={openAddInvestment}
@@ -489,6 +507,29 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                   </svg>
                   <span className="hidden sm:inline">Add investment</span>
                   <span className="sm:hidden">Add</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAmountsHidden((v) => !v)}
+                  aria-pressed={amountsHidden}
+                  aria-label={amountsHidden ? "Show monetary amounts" : "Hide monetary amounts"}
+                  title={amountsHidden ? "Show amounts" : "Hide amounts"}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors ${
+                    amountsHidden
+                      ? "border-[var(--dw-accent)] bg-[var(--dw-accent-soft)] text-[var(--dw-accent)] dark:text-[var(--dw-accent-ink)]"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {amountsHidden ? (
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                      <path d="M3 3l14 14M8.5 8.5a2.1 2.1 0 0 0 3 3M6.2 6.3C4.3 7.5 3 9.2 2.5 10c1.4 2.4 4.2 5 7.5 5 1.3 0 2.5-.3 3.6-.9M12.2 5.3A8 8 0 0 1 17.5 10c-.4.7-1.1 1.6-2 2.4" />
+                    </svg>
+                  ) : (
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                      <path d="M2.5 10c1.4-2.8 4.2-5 7.5-5s6.1 2.2 7.5 5c-1.4 2.8-4.2 5-7.5 5s-6.1-2.2-7.5-5Z" />
+                      <circle cx="10" cy="10" r="2.2" />
+                    </svg>
+                  )}
                 </button>
                 <RefreshPricesButton variant="header" />
                 <Link
