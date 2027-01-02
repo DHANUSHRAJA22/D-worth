@@ -83,7 +83,7 @@ export function SignInForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="min-h-11 w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+        className="min-h-11 w-full rounded-lg bg-[var(--dw-accent)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--dw-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dw-accent)] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting ? "Signing in…" : "Sign in"}
       </button>

@@ -1,27 +1,43 @@
 import type { Metadata } from "next";
+import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import "@/app/globals.css";
 
+const displayFont = Newsreader({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const bodyFont = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-body",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "D-worth",
-  description: "Personal wealth and portfolio tracking dashboard",
+  description: "Personal wealth ledger and card benefits tracker",
 };
 
-// Applies the visitor's theme preference before first paint so dark mode does
-// not flash. The preference lives in a first-party cookie (a visual setting
-// only — never auth material); when absent, the OS preference is used.
 const themeInitScript = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)dworth_theme=(dark|light)/);var dark=m?m[1]==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",dark);}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${displayFont.variable} ${bodyFont.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-screen antialiased">
+      <body className="min-h-screen font-sans antialiased">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-blue-800 focus:shadow"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--dw-surface)] focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--dw-accent)] focus:shadow-lg"
         >
           Skip to main content
         </a>

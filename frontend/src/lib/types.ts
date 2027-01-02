@@ -872,3 +872,384 @@ export interface LiabilitySummary {
   is_partial?: boolean;
   warnings?: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Card Catcher
+// ---------------------------------------------------------------------------
+
+export type CardType = "credit" | "debit";
+export type CardNetwork = "visa" | "mastercard" | "rupay" | "amex" | "other";
+export type CardStatus = "active" | "inactive";
+export type CardOwnershipType = "mine" | "friend";
+export type CardOfferStatus = "active" | "expired";
+export type CardSort = "recent" | "alpha" | "bank";
+export type FinderEligibility =
+  | "calculated"
+  | "verify_eligibility"
+  | "below_minimum"
+  | "expired";
+
+export interface CardLinkedSummary {
+  id: string;
+  bank_name: string;
+  card_name: string;
+  card_type: CardType;
+  card_network: CardNetwork;
+  owner_name: string;
+  ownership_type: CardOwnershipType;
+  card_image_path: string | null;
+  last_four: string | null;
+  status: CardStatus;
+}
+
+export interface CardOut extends CardLinkedSummary {
+  color_theme: string | null;
+  joining_fee: string | null;
+  annual_fee: string | null;
+  renewal_fee: string | null;
+  statement_day?: number | null;
+  due_day?: number | null;
+  outstanding_amount?: string | null;
+  minimum_due_amount?: string | null;
+  category: string | null;
+  notes: string | null;
+  catalogue_card_id?: string | null;
+  offer_count: number;
+  benefit_count?: number;
+  total_offers_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CardOfferOut {
+  id: string;
+  title: string;
+  category: string;
+  description: string | null;
+  discount_percent: string | null;
+  flat_discount_amount: string | null;
+  cashback_percent: string | null;
+  max_benefit_amount: string | null;
+  min_transaction_amount: string | null;
+  usage_cap: string | null;
+  eligible_platforms: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  terms: string | null;
+  status: CardOfferStatus;
+  notes: string | null;
+  cards: CardLinkedSummary[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CardDetailOut extends CardOut {
+  offers: CardOfferOut[];
+}
+
+export interface CardCreateInput {
+  bank_name: string;
+  card_name: string;
+  card_type: CardType;
+  card_network: CardNetwork;
+  card_image_path?: string | null;
+  last_four?: string | null;
+  color_theme?: string | null;
+  status?: CardStatus;
+  owner_name: string;
+  ownership_type: CardOwnershipType;
+  joining_fee?: string | null;
+  annual_fee?: string | null;
+  renewal_fee?: string | null;
+  statement_day?: number | null;
+  due_day?: number | null;
+  outstanding_amount?: string | null;
+  minimum_due_amount?: string | null;
+  category?: string | null;
+  notes?: string | null;
+  catalogue_card_id?: string | null;
+}
+
+export type CardUpdateInput = Partial<CardCreateInput>;
+
+export interface CardOfferCreateInput {
+  title: string;
+  category: string;
+  description?: string | null;
+  discount_percent?: string | null;
+  flat_discount_amount?: string | null;
+  cashback_percent?: string | null;
+  max_benefit_amount?: string | null;
+  min_transaction_amount?: string | null;
+  usage_cap?: string | null;
+  eligible_platforms?: string | null;
+  valid_from?: string | null;
+  valid_until?: string | null;
+  terms?: string | null;
+  status?: CardOfferStatus;
+  notes?: string | null;
+  card_ids?: string[];
+}
+
+export type CardOfferUpdateInput = Partial<CardOfferCreateInput>;
+
+export interface CardSummaryOut {
+  total_cards: number;
+  credit_cards: number;
+  debit_cards: number;
+  owner_count: number;
+  active_offers: number;
+  catalogue_benefits_count?: number;
+  total_benefits_and_offers?: number;
+  banks: string[];
+  owners: string[];
+}
+
+export interface OwnerDirectoryEntry {
+  owner_name: string;
+  ownership_type: CardOwnershipType;
+  card_count: number;
+  offer_count: number;
+  cards: CardDetailOut[];
+}
+
+export interface CardFinderRequest {
+  category?: string | null;
+  merchant?: string | null;
+  amount: string;
+}
+
+export interface CardFinderResult {
+  card: CardLinkedSummary;
+  offer: {
+    id: string;
+    title: string;
+    category: string;
+    status: CardOfferStatus;
+    discount_percent: string | null;
+    flat_discount_amount: string | null;
+    cashback_percent: string | null;
+    max_benefit_amount: string | null;
+    min_transaction_amount: string | null;
+    usage_cap: string | null;
+    eligible_platforms: string | null;
+    valid_from: string | null;
+    valid_until: string | null;
+  };
+  eligibility: FinderEligibility;
+  expected_benefit: string | null;
+  reason: string;
+  description: string | null;
+  terms: string | null;
+  source?: "manual_offer" | "catalogue_benefit";
+}
+
+export interface CardFinderResponse {
+  amount: string;
+  category: string | null;
+  merchant: string | null;
+  results: CardFinderResult[];
+}
+
+export interface CardCatalogueReward {
+  category?: string | null;
+  rewardType?: string | null;
+  ratePct?: number | null;
+  monthlyCapRs?: number | null;
+  pointValuePaisa?: number | null;
+  merchants?: string[] | string | null;
+}
+
+export interface CardCataloguePerk {
+  perkType: string;
+}
+
+export interface CardCatalogueOut {
+  id: string;
+  card_key: string;
+  issuer: string;
+  bank_name: string;
+  card_name: string;
+  card_type: CardType;
+  card_network: CardNetwork;
+  tier: string | null;
+  availability: string | null;
+  joining_fee: string | null;
+  annual_fee: string | null;
+  lifetime_free: boolean;
+  fee_waiver_spend: string | null;
+  forex_markup_pct: string | null;
+  reward_rate_min_pct: string | null;
+  reward_rate_max_pct: string | null;
+  min_salary_rs: string | null;
+  min_age_years: number | null;
+  max_age_years: number | null;
+  rewards_json: CardCatalogueReward[];
+  perks_json: CardCataloguePerk[];
+  image_path: string | null;
+  source_url: string | null;
+  source_provider: string;
+  source_license: string | null;
+  last_verified: string | null;
+  synced_at: string;
+}
+
+export interface CardSyncSourceOut {
+  id: string;
+  provider_key: string;
+  provider_name: string;
+  provider_type: string;
+  dataset_url: string;
+  license_name: string | null;
+  auth_required: boolean;
+  last_success_at: string | null;
+  last_failed_at: string | null;
+  cards_imported: number;
+  benefits_imported: number;
+  last_error: string | null;
+  snapshot_as_of: string | null;
+}
+
+export interface CatalogueBenefitItemOut {
+  id: string;
+  catalogue_card_id: string;
+  bank_name: string;
+  issuer: string;
+  card_name: string;
+  card_network: string;
+  image_path: string | null;
+  offer_type: string;
+  category: string;
+  merchant: string | null;
+  rate_pct: number | null;
+  monthly_cap_rs: number | null;
+  point_value_paisa: number | null;
+  title: string;
+  exclusions: string | null;
+  expiry_label: string;
+  source_url: string | null;
+  source_license: string | null;
+  last_verified: string | null;
+  is_owned: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Financial Command Calendar
+// ---------------------------------------------------------------------------
+
+export type CalendarEventType =
+  | "sip"
+  | "emi"
+  | "card_statement"
+  | "card_due"
+  | "fd_maturity"
+  | "rd_installment"
+  | "salary_income"
+  | "insurance"
+  | "tax"
+  | "custom";
+
+export type CalendarEventStatus =
+  | "upcoming"
+  | "due_today"
+  | "due_soon"
+  | "overdue"
+  | "paid"
+  | "skipped"
+  | "cancelled";
+
+export type CalendarFrequency = "once" | "weekly" | "monthly" | "quarterly" | "yearly";
+
+export interface BankDayStatusOut {
+  date: string;
+  is_bank_working: boolean;
+  is_trading_day: boolean;
+  kind:
+    | "working"
+    | "sunday"
+    | "second_saturday"
+    | "fourth_saturday"
+    | "bank_holiday"
+    | "public_holiday";
+  label: string;
+  holiday_names: string[];
+  trading_holiday_names: string[];
+}
+
+export interface CalendarEventOut {
+  occurrence_key: string;
+  stored_event_id: string | null;
+  source_type: string | null;
+  source_record_id: string | null;
+  source_route: string | null;
+  event_type: CalendarEventType;
+  title: string;
+  institution: string | null;
+  description: string | null;
+  event_date: string;
+  amount: string | null;
+  currency: string;
+  is_income: boolean;
+  is_investment: boolean;
+  frequency: string | null;
+  status: CalendarEventStatus;
+  is_auto_generated: boolean;
+  reminder_days_before: number[];
+  notes: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+}
+
+export interface CalendarSummaryOut {
+  horizon_days: number;
+  upcoming_payments_count: number;
+  overdue_count: number;
+  due_today_count: number;
+  total_upcoming_outflow: string;
+  upcoming_sip_investments: string;
+  upcoming_emis: string;
+  credit_card_bills_due: string;
+  upcoming_income: string;
+}
+
+export interface CalendarInsightOut {
+  id: string;
+  tone: "info" | "warning" | "alert" | "positive";
+  message: string;
+}
+
+export interface CalendarResponseOut {
+  start_date: string;
+  end_date: string;
+  banking_state: string;
+  events: CalendarEventOut[];
+  bank_days: BankDayStatusOut[];
+  summary: CalendarSummaryOut;
+  insights: CalendarInsightOut[];
+}
+
+export interface CalendarEventCreateInput {
+  event_type: CalendarEventType;
+  title: string;
+  institution?: string | null;
+  description?: string | null;
+  event_date: string;
+  amount?: string | null;
+  currency?: string;
+  is_income?: boolean;
+  frequency?: CalendarFrequency;
+  reminder_days_before?: number[] | null;
+  notes?: string | null;
+}
+
+export interface CalendarPreferenceOut {
+  banking_state: string;
+  reminder_defaults: Record<string, number[]>;
+  available_states: string[];
+  updated_at: string | null;
+}
+
+export interface CalendarBadgeOut {
+  attention_count: number;
+  overdue_count: number;
+  due_soon_count: number;
+}

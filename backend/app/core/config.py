@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     fixture_mode: bool = False
     # Test-only failure injection for verifying partial-failure handling.
     fixture_fail_external_id: str | None = None
+    # Local development-only login bypass (never allowed in production/test).
+    skip_auth: bool = False
 
     # Phase 1 provisional O-20 staleness threshold for EOD/NAV/FX values.
     stale_after_days: int = 7
@@ -132,6 +134,17 @@ class Settings(BaseSettings):
             raise ValueError("Fixture failure injection is not permitted in production")
         if self.app_env == "production" and self.fixture_mode:
             raise ValueError("Fixture adapters cannot be enabled in production")
+        if self.skip_auth:
+            if self.app_env != "development":
+                raise ValueError(
+                    "DWORTH_SKIP_AUTH is only permitted when DWORTH_APP_ENV=development"
+                )
+            origin = self.frontend_origin.strip().lower()
+            origin_host = origin.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+            if origin_host not in ("localhost", "127.0.0.1"):
+                raise ValueError(
+                    "DWORTH_SKIP_AUTH requires a localhost frontend origin"
+                )
         if self.app_env == "test" and self.scheduler_enabled:
             raise ValueError("Scheduler must be disabled in automated tests")
         if self.scheduler_enabled and self.worker_count != 1:

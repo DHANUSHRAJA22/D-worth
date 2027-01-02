@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 634 400" width="634" height="400" role="img" aria-label="ONECARD METAL">
+  <defs>
+    <linearGradient id="bg-onecard-default" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#09090B"/>
+      <stop offset="100%" stop-color="#27272A"/>
+    </linearGradient>
+    <linearGradient id="chip-onecard-default" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="50%" stop-color="#D9A441"/>
+      <stop offset="100%" stop-color="#B47B1E"/>
+    </linearGradient>
+    <radialGradient id="glow-onecard-default" cx="85%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="634" height="400" rx="28" fill="url(#bg-onecard-default)"/>
+  <rect width="634" height="400" rx="28" fill="url(#glow-onecard-default)"/>
+  <path d="M-40 310 Q 180 210 420 330 T 680 240" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
+  <path d="M-40 350 Q 210 240 460 365 T 680 280" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2"/>
+  <rect x="44" y="138" width="74" height="56" rx="10" fill="url(#chip-onecard-default)"/>
+  <path d="M44 166 H118 M68 138 V194 M94 138 V194" stroke="#78350F" stroke-opacity="0.45" stroke-width="1.5"/>
+  <g transform="translate(136 150)" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="2.5" stroke-linecap="round">
+    <path d="M4 10 Q10 16 4 22"/>
+    <path d="M10 6 Q19 16 10 26"/>
+    <path d="M16 2 Q28 16 16 30"/>
+  </g>
+  <text x="44" y="72" fill="#FFFFFF" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="28" font-weight="800" letter-spacing="1.8">ONECARD</text>
+  <text x="44" y="102" fill="#38BDF8" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="700" letter-spacing="2.5">METAL</text>
+  <rect x="44" y="328" width="120" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.18"/>
+  <rect x="180" y="328" width="60" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.12"/>
+</svg>

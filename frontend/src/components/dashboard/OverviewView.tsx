@@ -14,6 +14,8 @@ import {
   TransactionTypeBadge,
 } from "@/components/dashboard/TransactionTypeBadge";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/components/ui/States";
+import { TiltSurface } from "@/components/ui/TiltSurface";
+import { VaultSlab3D } from "@/components/ui/VaultSlab3D";
 import {
   getEsopPinnedWidget,
   getLiabilitySummary,
@@ -53,7 +55,7 @@ function topByValue(positions: PositionValuationOut[], limit: number): PositionV
     .slice(0, limit);
 }
 
-function KpiCard({
+function KpiStripCell({
   label,
   value,
   valueClassName = "text-slate-900 dark:text-slate-50",
@@ -65,12 +67,12 @@ function KpiCard({
   hint?: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400">
-        {label}
+    <div className="px-4 py-3.5 sm:px-5">
+      <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
+      <p className={`mt-1 text-base font-semibold tabular-nums tracking-tight ${valueClassName}`}>
+        {value}
       </p>
-      <p className={`mt-1.5 font-mono text-lg font-bold tracking-tight ${valueClassName}`}>{value}</p>
-      {hint ? <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{hint}</p> : null}
     </div>
   );
 }
@@ -168,23 +170,17 @@ export function OverviewView() {
   return (
     <div className="space-y-8">
       {/* Greeting */}
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
-          {greeting ?? "Welcome"}
-          {firstName ? <span className="text-slate-700 dark:text-slate-300">, {firstName}</span> : null}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Your portfolio at a glance — all figures are computed by the backend from recorded data.
-        </p>
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="dw-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-[28px]">
+            {greeting ?? "Welcome"}
+            {firstName ? <span className="text-slate-500 dark:text-slate-400">, {firstName}</span> : null}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Consolidated wealth computed from your recorded holdings and liabilities.
+          </p>
+        </div>
       </div>
-
-      {/* Pinned ESOP widget */}
-      {!amountsHidden && <EsopPinnedWidgetCard
-        widget={esopWidget}
-        loading={esopRes.status === "loading" && !esopRes.data}
-        error={esopRes.error ?? null}
-        onRetry={esopRes.reload}
-      />}
 
       {/* Valuation error blocks the hero and KPIs */}
       {valuationRes.status === "error" && !valuation ? (
@@ -209,278 +205,260 @@ export function OverviewView() {
 
       {valuation ? (
         <>
-          {/* Hero net worth */}
-          <section
-            aria-labelledby="net-worth-heading"
-            className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          {/* Asymmetric 3D Net-Worth Vault Slab (solid obsidian charcoal + brass hairline) */}
+          <VaultSlab3D
+            intensity={4.5}
+            className="rounded-2xl border border-[#2A2E31] bg-[#111416] p-6 text-[#EDEBE4] shadow-[0_24px_54px_-22px_rgba(0,0,0,0.75)] sm:p-8"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <h2
-                  id="net-worth-heading"
-                  className="text-sm font-medium text-slate-600 dark:text-slate-400"
-                >
-                  Net worth (INR)
-                </h2>
-                <div className="mt-2 flex flex-wrap items-start gap-x-8 gap-y-4">
-                  <div>
-                    <h3 className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                      True Net Worth
-                    </h3>
-                    {netWorthRes.status === "loading" && !netWorth ? (
-                      <Skeleton className="mt-2 h-10 w-48" />
-                    ) : (
-                      <p
-                        data-testid="total-value"
-                        className="mt-1 font-mono text-3xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 sm:text-4xl"
-                      >
+            <section aria-labelledby="net-worth-heading">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2
+                    id="net-worth-heading"
+                    className="text-xs font-medium text-[#E0B15A]"
+                  >
+                    True net worth (INR)
+                  </h2>
+                  <div className="mt-2 flex flex-wrap items-start gap-x-10 gap-y-5">
+                    <div>
+                      {netWorthRes.status === "loading" && !netWorth ? (
+                        <Skeleton className="mt-1 h-10 w-48 bg-slate-800" />
+                      ) : (
+                        <p
+                          data-testid="total-value"
+                          className="dw-display text-4xl font-semibold tabular-nums tracking-tight text-white sm:text-5xl"
+                        >
+                          {amountsHidden
+                            ? "₹ ••••••••"
+                            : trueNetWorth !== null
+                              ? formatInr(trueNetWorth)
+                              : "—"}
+                        </p>
+                      )}
+                      <p className="mt-1.5 text-xs text-slate-400">
+                        Total assets minus liabilities
+                      </p>
+                    </div>
+
+                    <div className="sm:border-l sm:border-white/12 sm:pl-10">
+                      <p className="text-xs text-slate-400">Total assets</p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-slate-100 sm:text-2xl">
                         {amountsHidden
                           ? "₹ ••••••••"
-                          : trueNetWorth !== null
-                            ? formatInr(trueNetWorth)
+                          : totalAssets !== null
+                            ? formatInr(totalAssets)
                             : "—"}
                       </p>
-                    )}
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                      Assets − Liabilities
-                    </p>
-                  </div>
-                  <div className="sm:border-l sm:border-slate-200 sm:pl-8 dark:border-slate-800">
-                    <h3 className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                      Total Assets
-                    </h3>
-                    <p className="mt-1 font-mono text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
-                      {amountsHidden
-                        ? "₹ ••••••••"
-                        : totalAssets !== null
-                          ? formatInr(totalAssets)
-                          : "—"}
-                    </p>
-                    {!amountsHidden && portfolioAssets !== null && (
-                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                        Portfolio: {formatInr(portfolioAssets)}
-                      </p>
-                    )}
-                    {!amountsHidden && esopVestedValue !== null && (
-                      <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
-                        ESOP vested: {formatInr(esopVestedValue)}
-                      </p>
-                    )}
-                  </div>
-                  <div className="sm:border-l sm:border-slate-200 sm:pl-8 dark:border-slate-800">
-                    <h3 className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                      Total Liabilities
-                    </h3>
-                    <p className="mt-1 font-mono text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
-                      {amountsHidden
-                        ? "₹ ••••••••"
-                        : totalLiabilities !== null
-                          ? formatInr(totalLiabilities)
-                          : "—"}
-                    </p>
-                    {!amountsHidden && esopUnvestedShares !== null && esopUnvestedValue !== null && !isZeroDecimal(esopUnvestedShares) && (
-                      <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-400">
-                        ESOP unvested: {formatShares(esopUnvestedShares)} · {formatInr(esopUnvestedValue)} (excluded from Net Worth)
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                  {netWorth?.as_of ? (
-                    <>
-                      Net worth as of{" "}
-                      <time dateTime={netWorth.as_of} className="font-medium text-slate-800 dark:text-slate-200">
-                        {formatDate(netWorth.as_of)}
-                      </time>
-                      {" · "}
-                    </>
-                  ) : null}
-                  Valuation as of{" "}
-                  <time dateTime={valuation.valuation_date} className="font-medium text-slate-800 dark:text-slate-200">
-                    {formatDate(valuation.valuation_date)}
-                  </time>{" "}
-                  · computed {formatDateTime(valuation.generated_at)}
-                  {valuationRes.refreshing || netWorthRes.refreshing ? " · refreshing…" : ""}
-                </p>
-                {/* Freshness summary — only facts the backend recorded */}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
-                  {market?.last_refresh_at ? (
-                    <span>Last price refresh {formatDateTime(market.last_refresh_at)}</span>
-                  ) : null}
-                  {market?.catalog.in_as_of ? (
-                    <span>Indian catalog as of {formatDate(market.catalog.in_as_of)}</span>
-                  ) : null}
-                  {market?.catalog.mf_as_of ? (
-                    <span>MF NAV as of {formatDate(market.catalog.mf_as_of)}</span>
-                  ) : null}
-                  <span className="font-medium text-slate-700 dark:text-slate-300">
-                    Indian prices are EOD, not live
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAmountsHidden((value) => !value)}
-                aria-pressed={amountsHidden}
-                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-                  {amountsHidden ? (
-                    <path
-                      fillRule="evenodd"
-                      d="M3.28 2.22a.75.75 0 0 0-1.06 1.06l14.5 14.5a.75.75 0 1 0 1.06-1.06l-1.743-1.743a10 10 0 0 0 2.927-4.625 10.04 10.04 0 0 0-3.376-4.844 9.96 9.96 0 0 0-4.346-1.966l1.06 1.06a.75.75 0 0 1-.795 1.226 8.46 8.46 0 0 0-6.14 1.472L6.1 5.03a9.96 9.96 0 0 1 2.14-.615L7.03 3.206a10 10 0 0 0-3.75-.986Zm3.4 6.513a4.5 4.5 0 0 0 5.586 5.586L6.68 8.733Z"
-                      clipRule="evenodd"
-                    />
-                  ) : (
-                    <path d="M10 4c-3.9 0-7.1 2.6-8.5 5.6a1 1 0 0 0 0 .8C2.9 13.4 6.1 16 10 16s7.1-2.6 8.5-5.6a1 1 0 0 0 0-.8C17.1 6.6 13.9 4 10 4Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" />
-                  )}
-                </svg>
-                {amountsHidden ? "Show amounts" : "Hide amounts"}
-              </button>
-            </div>
+                      {!amountsHidden && portfolioAssets !== null && (
+                        <p className="mt-0.5 text-xs text-slate-400">
+                          Portfolio {formatInr(portfolioAssets)}
+                        </p>
+                      )}
+                      {!amountsHidden && esopVestedValue !== null && (
+                        <p className="mt-0.5 text-xs text-emerald-400">
+                          ESOP vested {formatInr(esopVestedValue)}
+                        </p>
+                      )}
+                    </div>
 
-            {netWorthRes.status === "error" && !netWorth ? (
-              <Notice tone="error" className="mt-4">
-                Net worth summary could not be loaded: {netWorthRes.error ?? "request failed"}.{" "}
+                    <div className="sm:border-l sm:border-white/12 sm:pl-10">
+                      <p className="text-xs text-slate-400">Total liabilities</p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-slate-100 sm:text-2xl">
+                        {amountsHidden
+                          ? "₹ ••••••••"
+                          : totalLiabilities !== null
+                            ? formatInr(totalLiabilities)
+                            : "—"}
+                      </p>
+                      {!amountsHidden && esopUnvestedShares !== null && esopUnvestedValue !== null && !isZeroDecimal(esopUnvestedShares) && (
+                        <p className="mt-0.5 text-xs text-amber-300">
+                          ESOP unvested {formatShares(esopUnvestedShares)} ({formatInr(esopUnvestedValue)}, excluded)
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="mt-4 text-xs text-slate-400">
+                    {netWorth?.as_of ? (
+                      <>
+                        As of{" "}
+                        <time dateTime={netWorth.as_of} className="text-slate-200">
+                          {formatDate(netWorth.as_of)}
+                        </time>
+                        {", "}
+                      </>
+                    ) : null}
+                    valuation date{" "}
+                    <time dateTime={valuation.valuation_date} className="text-slate-200">
+                      {formatDate(valuation.valuation_date)}
+                    </time>
+                    {", computed "}
+                    {formatDateTime(valuation.generated_at)}
+                    {valuationRes.refreshing || netWorthRes.refreshing ? " (refreshing)" : ""}
+                    {market?.last_refresh_at ? `. Last price refresh ${formatDateTime(market.last_refresh_at)}.` : "."}
+                    {" "}Indian prices are end-of-day, not live.
+                  </p>
+                </div>
+
                 <button
                   type="button"
-                  onClick={netWorthRes.reload}
-                  className="font-medium underline underline-offset-2"
+                  onClick={() => setAmountsHidden((value) => !value)}
+                  aria-pressed={amountsHidden}
+                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-white/14"
                 >
-                  Retry
+                  <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
+                    {amountsHidden ? (
+                      <path
+                        fillRule="evenodd"
+                        d="M3.28 2.22a.75.75 0 0 0-1.06 1.06l14.5 14.5a.75.75 0 1 0 1.06-1.06l-1.743-1.743a10 10 0 0 0 2.927-4.625 10.04 10.04 0 0 0-3.376-4.844 9.96 9.96 0 0 0-4.346-1.966l1.06 1.06a.75.75 0 0 1-.795 1.226 8.46 8.46 0 0 0-6.14 1.472L6.1 5.03a9.96 9.96 0 0 1 2.14-.615L7.03 3.206a10 10 0 0 0-3.75-.986Zm3.4 6.513a4.5 4.5 0 0 0 5.586 5.586L6.68 8.733Z"
+                        clipRule="evenodd"
+                      />
+                    ) : (
+                      <path d="M10 4c-3.9 0-7.1 2.6-8.5 5.6a1 1 0 0 0 0 .8C2.9 13.4 6.1 16 10 16s7.1-2.6 8.5-5.6a1 1 0 0 0 0-.8C17.1 6.6 13.9 4 10 4Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" />
+                    )}
+                  </svg>
+                  {amountsHidden ? "Show amounts" : "Hide amounts"}
                 </button>
-              </Notice>
-            ) : null}
-            {netWorth?.is_partial ? (
-              <Notice tone="warning" title="Partial net worth" className="mt-4">
-                Some assets could not be valued, so Assets, Liabilities and True Net Worth may be
-                incomplete. See the warnings below.
-              </Notice>
-            ) : null}
-            {valuation.total_is_partial ? (
-              <Notice tone="warning" title="Partial valuation" className="mt-4">
-                Some positions are unpriced, unconvertible or excluded (mixed-feed account). They
-                are not included in the valuation total; see the warnings below.
-              </Notice>
-            ) : null}
-            {valuation.return_is_partial && (
-              <Notice tone="warning" title="Partial investment return" className="mt-4">
-                The INR return includes only amounts with a recorded exchange rate.
-                {!amountsHidden && valuation.unconverted_returns?.length ? (
-                  <ul className="mt-1 list-disc pl-5">
-                    {valuation.unconverted_returns.map((item) => (
-                      <li key={`${item.account_id}-${item.instrument_id}-${item.currency}`}>
-                        {item.currency} realized P&amp;L {formatDecimal(item.realized_pnl_native)}
-                        {" ? "}dividends {formatDecimal(item.dividends_native)}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </Notice>
-            )}
-            {valuation.stale_count > 0 ? (
-              <Notice
-                tone="warning"
-                title={`Includes ${valuation.stale_count} stale ${valuation.stale_count === 1 ? "value" : "values"}`}
-                className="mt-3"
+              </div>
+            </section>
+          </VaultSlab3D>
+
+          {/* Hairline-divided KPI ledger strip */}
+          <div className="grid grid-cols-2 divide-y divide-[var(--dw-border-color)] overflow-hidden rounded-xl border border-[var(--dw-border-color)] bg-[var(--dw-surface)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+            <KpiStripCell
+              label="Invested (FIFO)"
+              value={amountsHidden ? "••••" : valuation.invested_inr ? formatInr(valuation.invested_inr) : "—"}
+              hint="Cost basis"
+            />
+            <KpiStripCell
+              label="Unrealized P&L"
+              value={
+                amountsHidden
+                  ? "••••"
+                  : valuation.unrealized_pnl_inr
+                    ? `${formatSignedInr(valuation.unrealized_pnl_inr)}${
+                        unrealizedPnlPct !== null ? ` (${unrealizedPnlPct})` : ""
+                      }`
+                    : "—"
+              }
+              valueClassName={amountsHidden ? undefined : pnlColorClasses(valuation.unrealized_pnl_inr)}
+              hint="Market vs FIFO"
+            />
+            <KpiStripCell
+              label={valuation.return_is_partial ? "Total return (partial)" : "Total return"}
+              value={amountsHidden ? "••••" : valuation.total_return_inr ? formatInr(valuation.total_return_inr) : "—"}
+              valueClassName={amountsHidden ? undefined : pnlColorClasses(valuation.total_return_inr)}
+              hint="Incl. dividends"
+            />
+            <KpiStripCell
+              label="Realized & dividends"
+              value={
+                amountsHidden
+                  ? "••••"
+                  : `${valuation.realized_pnl_inr ? formatSignedInr(trimTrailingZeros(valuation.realized_pnl_inr)) : "—"} / ${
+                      valuation.dividends_inr ? formatInr(trimTrailingZeros(valuation.dividends_inr)) : "—"
+                    }`
+              }
+              valueClassName={amountsHidden ? undefined : pnlColorClasses(valuation.realized_pnl_inr)}
+              hint="Booked P&L / income"
+            />
+            <KpiStripCell
+              label="Monthly EMI"
+              value={
+                amountsHidden
+                  ? "••••"
+                  : liabilitySummary
+                    ? formatInr(liabilitySummary.monthly_emi_outflow_inr)
+                    : "—"
+              }
+              hint="Active outflow"
+            />
+            <KpiStripCell
+              label="Debt to asset"
+              value={
+                amountsHidden
+                  ? "••••"
+                  : liabilitySummary &&
+                      percentDisplay(liabilitySummary.debt_to_asset_ratio) !== null
+                    ? withPercentSuffix(liabilitySummary.debt_to_asset_ratio ?? "")
+                    : "—"
+              }
+              hint="Liabilities ÷ assets"
+            />
+          </div>
+
+          {netWorthRes.status === "error" && !netWorth ? (
+            <Notice tone="error">
+              Net worth summary could not be loaded: {netWorthRes.error ?? "request failed"}.{" "}
+              <button
+                type="button"
+                onClick={netWorthRes.reload}
+                className="font-medium underline underline-offset-2"
               >
-                Stale prices or FX rates are still included in the total and are flagged per
-                position. They are never shown as live.
-              </Notice>
-            ) : null}
-            {!amountsHidden && allWarnings.length > 0 ? (
-              <div className="mt-4">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Warnings</h3>
-                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-amber-900 dark:text-amber-200">
-                  {allWarnings.map((warning, index) => (
-                    <li key={`${index}-${warning}`}>{warning}</li>
+                Retry
+              </button>
+            </Notice>
+          ) : null}
+          {netWorth?.is_partial ? (
+            <Notice tone="warning" title="Partial net worth">
+              Some assets could not be valued, so Assets, Liabilities and True Net Worth may be
+              incomplete.
+            </Notice>
+          ) : null}
+          {valuation.total_is_partial ? (
+            <Notice tone="warning" title="Partial valuation">
+              Some positions are unpriced, unconvertible or excluded (mixed-feed account).
+            </Notice>
+          ) : null}
+          {valuation.return_is_partial && (
+            <Notice tone="warning" title="Partial investment return">
+              The INR return includes only amounts with a recorded exchange rate.
+              {!amountsHidden && valuation.unconverted_returns?.length ? (
+                <ul className="mt-1 list-disc pl-5">
+                  {valuation.unconverted_returns.map((item) => (
+                    <li key={`${item.account_id}-${item.instrument_id}-${item.currency}`}>
+                      {item.currency} realized P&amp;L {formatDecimal(item.realized_pnl_native)}, dividends {formatDecimal(item.dividends_native)}
+                    </li>
                   ))}
                 </ul>
-              </div>
-            ) : null}
-
-            {/* KPI cards */}
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard
-                label="Invested (FIFO)"
-                value={amountsHidden ? "••••" : valuation.invested_inr ? formatInr(valuation.invested_inr) : "—"}
-                hint="Cost basis of current holdings"
-              />
-              <KpiCard
-                label="Investment P&L"
-                value={
-                  amountsHidden
-                    ? "••••"
-                    : valuation.unrealized_pnl_inr
-                      ? `${formatSignedInr(valuation.unrealized_pnl_inr)}${
-                          unrealizedPnlPct !== null ? ` (${unrealizedPnlPct})` : ""
-                        }`
-                      : "—"
-                }
-                valueClassName={amountsHidden ? undefined : pnlColorClasses(valuation.unrealized_pnl_inr)}
-                hint="Unrealized · FIFO cost basis vs recorded market prices"
-              />
-              <KpiCard
-                label={valuation.return_is_partial ? "Total return (partial)" : "Total return"}
-                value={amountsHidden ? "••••" : valuation.total_return_inr ? formatInr(valuation.total_return_inr) : "—"}
-                valueClassName={amountsHidden ? undefined : pnlColorClasses(valuation.total_return_inr)}
-                hint="Unrealized + realized + dividends"
-              />
-              <KpiCard
-                label={valuation.return_is_partial ? "Realized & dividends (partial)" : "Realized & dividends"}
-                value={
-                  amountsHidden
-                    ? "••••"
-                    : `${valuation.realized_pnl_inr ? formatSignedInr(valuation.realized_pnl_inr) : "—"} · ${
-                        valuation.dividends_inr ? formatInr(valuation.dividends_inr) : "—"
-                      }`
-                }
-                valueClassName={amountsHidden ? undefined : pnlColorClasses(valuation.realized_pnl_inr)}
-                hint="Realized P&L · dividends received"
-              />
-              <KpiCard
-                label="Total Liabilities"
-                value={
-                  amountsHidden
-                    ? "••••"
-                    : totalLiabilities !== null
-                      ? formatInr(totalLiabilities)
-                      : liabilitySummary
-                        ? formatInr(liabilitySummary.total_liabilities_inr)
-                        : "—"
-                }
-                hint="All active liabilities"
-              />
-              <KpiCard
-                label="Monthly EMI Outflow"
-                value={
-                  amountsHidden
-                    ? "••••"
-                    : liabilitySummary
-                      ? formatInr(liabilitySummary.monthly_emi_outflow_inr)
-                      : "—"
-                }
-                hint="Total EMI per month"
-              />
-              <KpiCard
-                label="Debt-to-Asset"
-                value={
-                  amountsHidden
-                    ? "••••"
-                    : liabilitySummary &&
-                        percentDisplay(liabilitySummary.debt_to_asset_ratio) !== null
-                      ? withPercentSuffix(liabilitySummary.debt_to_asset_ratio ?? "")
-                      : "—"
-                }
-                hint="Liabilities ÷ Assets"
-              />
+              ) : null}
+            </Notice>
+          )}
+          {valuation.stale_count > 0 ? (
+            <Notice
+              tone="warning"
+              title={`Includes ${valuation.stale_count} stale ${valuation.stale_count === 1 ? "value" : "values"}`}
+            >
+              Stale prices or FX rates are flagged per position and never shown as live.
+            </Notice>
+          ) : null}
+          {!amountsHidden && allWarnings.length > 0 ? (
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
+              <h3 className="text-xs font-semibold text-amber-900 dark:text-amber-200">Warnings</h3>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-amber-900 dark:text-amber-200">
+                {allWarnings.map((warning, index) => (
+                  <li key={`${index}-${warning}`}>{warning}</li>
+                ))}
+              </ul>
             </div>
-          </section>
+          ) : null}
+
+          {/* Pinned ESOP widget below primary Net Worth slab */}
+          {!amountsHidden ? (
+            <EsopPinnedWidgetCard
+              widget={esopWidget}
+              loading={esopRes.status === "loading" && !esopRes.data}
+              error={esopRes.error ?? null}
+              onRetry={esopRes.reload}
+            />
+          ) : null}
 
           {/* Omit charts from the DOM, including tooltips and accessible labels. */}
           {!amountsHidden && <div className="grid gap-4 lg:grid-cols-2">
-            <AllocationChart rows={valuation.by_asset_class ?? []} />
-            <div>
+            <TiltSurface intensity={2.2} className="rounded-xl">
+              <AllocationChart rows={valuation.by_asset_class ?? []} />
+            </TiltSurface>
+            <TiltSurface intensity={2.2} className="rounded-xl">
               <NetWorthHistoryChart
                 points={historyRes.data?.points ?? []}
                 range={historyRange}
@@ -488,7 +466,7 @@ export function OverviewView() {
                 loading={historyRes.status === "loading" && !historyRes.data}
               />
               {historyRes.status === "error" && !historyRes.data ? (
-                <p className="mt-2 text-xs text-red-800 dark:text-red-300" role="alert">
+                <p className="mt-2 px-2 pb-2 text-xs text-red-800 dark:text-red-300" role="alert">
                   History unavailable: {historyRes.error}{" "}
                   <button
                     type="button"
@@ -499,11 +477,13 @@ export function OverviewView() {
                   </button>
                 </p>
               ) : null}
-            </div>
+            </TiltSurface>
           </div>}
 
           {!amountsHidden && positions.length > 0 ? (
-            <HoldingsPnlChart positions={positions} />
+            <TiltSurface intensity={2} className="rounded-xl">
+              <HoldingsPnlChart positions={positions} />
+            </TiltSurface>
           ) : null}
 
           {/* Top holdings + recent activity */}

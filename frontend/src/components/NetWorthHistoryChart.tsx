@@ -103,8 +103,8 @@ export function NetWorthHistoryChart({
             <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="dworthNetWorthFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.28} />
-                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#16805f" stopOpacity={0.28} />
+                  <stop offset="95%" stopColor="#16805f" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} />
@@ -140,11 +140,11 @@ export function NetWorthHistoryChart({
               <Area
                 type="monotone"
                 dataKey="value"
-                stroke="#2563eb"
+                stroke="#16805f"
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill="url(#dworthNetWorthFill)"
-                activeDot={{ r: 5, strokeWidth: 0, fill: "#3b82f6" }}
+                activeDot={{ r: 5, strokeWidth: 0, fill: "#4cd4a4" }}
               />
             </AreaChart>
           </ResponsiveContainer>

@@ -14,6 +14,8 @@ from app.api.routes import (
     alerts,
     audit,
     auth,
+    calendar,
+    cards,
     esop,
     goals,
     health,
@@ -143,6 +145,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports.router, prefix=prefix)
     app.include_router(recurring.router, prefix=prefix)
     app.include_router(esop.router, prefix=prefix)
+    app.include_router(cards.router, prefix=prefix)
+    app.include_router(cards.offers_router, prefix=prefix)
+    app.include_router(calendar.router, prefix=prefix)
     app.include_router(liabilities.router, prefix=prefix)
     app.include_router(net_worth.router, prefix=prefix)
     return app

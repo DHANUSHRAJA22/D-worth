@@ -12,10 +12,13 @@ import {
 
 import { AddInvestmentWizard } from "@/components/dashboard/AddInvestmentWizard";
 import { DashboardProvider } from "@/components/dashboard/DashboardContext";
-import { RefreshPricesButton, useMarketRefresh } from "@/components/dashboard/RefreshPricesButton";
+import {
+  RefreshPricesButton,
+  useMarketRefresh,
+} from "@/components/dashboard/RefreshPricesButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ErrorState, LoadingState } from "@/components/ui/States";
-import { ApiError, getHealth, getMe, logout } from "@/lib/api";
+import { ApiError, getCalendarBadge, getHealth, getMe, logout } from "@/lib/api";
 import type { UserOut } from "@/lib/types";
 
 type SessionStatus = "checking" | "ready" | "error";
@@ -23,6 +26,7 @@ type SessionStatus = "checking" | "ready" | "error";
 interface NavItem {
   href: string;
   label: string;
+  shortLabel?: string;
   icon: ReactNode;
 }
 
@@ -31,8 +35,11 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard",
     label: "Overview",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h4A1.5 1.5 0 0 1 10 4.5v4A1.5 1.5 0 0 1 8.5 10h-4A1.5 1.5 0 0 1 3 8.5v-4Zm0 8A1.5 1.5 0 0 1 4.5 11h4a1.5 1.5 0 0 1 1.5 1.5v3A1.5 1.5 0 0 1 8.5 17h-4A1.5 1.5 0 0 1 3 15.5v-3Zm8-8A1.5 1.5 0 0 1 12.5 3h3A1.5 1.5 0 0 1 17 4.5v3A1.5 1.5 0 0 1 15.5 9h-3A1.5 1.5 0 0 1 11 7.5v-3Zm0 8A1.5 1.5 0 0 1 12.5 11h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a1.5 1.5 0 0 1-1.5-1.5v-3Z" />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <rect x="3" y="3" width="6" height="6" rx="1.5" />
+        <rect x="11" y="3" width="6" height="6" rx="1.5" />
+        <rect x="3" y="11" width="6" height="6" rx="1.5" />
+        <rect x="11" y="11" width="6" height="6" rx="1.5" />
       </svg>
     ),
   },
@@ -40,12 +47,9 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/holdings",
     label: "Holdings",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path
-          fillRule="evenodd"
-          d="M6.5 3A2.5 2.5 0 0 0 4 5.5V6H3a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-1v-.5A2.5 2.5 0 0 0 13.5 3h-7ZM6 6v-.5A1.5 1.5 0 0 1 7.5 4h5A1.5 1.5 0 0 1 14 5.5V6H6Zm-3 3.5h14V9H3v-.5Z"
-          clipRule="evenodd"
-        />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M3 14.5 7.5 10l3.2 3L17 6.5" />
+        <path d="M13 6.5h4v4" />
       </svg>
     ),
   },
@@ -53,8 +57,8 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/activity",
     label: "Activity",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path d="M3 5a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Zm0 5a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Zm1 4a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2H4Z" />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M3.5 6h13M3.5 10h13M3.5 14h8" />
       </svg>
     ),
   },
@@ -62,8 +66,8 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/analytics",
     label: "Analytics",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path d="M2 11a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5Zm6-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V7Zm6-3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4Z" />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M4 16v-5M10 16V4M16 16v-8" />
       </svg>
     ),
   },
@@ -71,12 +75,9 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/goals",
     label: "Goals",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path
-          fillRule="evenodd"
-          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-3a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"
-          clipRule="evenodd"
-        />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <circle cx="10" cy="10" r="7" />
+        <circle cx="10" cy="10" r="3" />
       </svg>
     ),
   },
@@ -84,12 +85,9 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/reports",
     label: "Reports",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path
-          fillRule="evenodd"
-          d="M4 3a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l3.414 3.414A1 1 0 0 1 16 5.414V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V3Zm3 6a1 1 0 0 1 1-1h4a1 1 0 1 1 0 2H8a1 1 0 0 1-1-1Zm0 4a1 1 0 0 1 1-1h4a1 1 0 1 1 0 2H8a1 1 0 0 1-1-1Z"
-          clipRule="evenodd"
-        />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M5 3h7l3 3v11H5V3Z" />
+        <path d="M8 10h4M8 13.5h4" />
       </svg>
     ),
   },
@@ -97,8 +95,11 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/connections",
     label: "Connections",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path d="M8.5 5.5a3.5 3.5 0 1 1 7 0c0 1.57-.98 2.91-2.36 3.45a5.52 5.52 0 0 1 3.27 2.32l1.6-1.6a1.25 1.25 0 0 1 1.77 1.77l-2.83 2.83a1.25 1.25 0 0 1-1.77 0l-1.6-1.6A5.5 5.5 0 0 1 8.5 5.5Zm3.5 2a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM2 12.75A2.75 2.75 0 0 1 4.75 10h3.5A2.75 2.75 0 0 1 11 12.75v2.5A2.75 2.75 0 0 1 8.25 18h-3.5A2.75 2.75 0 0 1 2 15.25v-2.5Z" />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <circle cx="6" cy="10" r="2.5" />
+        <circle cx="14" cy="6" r="2.5" />
+        <circle cx="14" cy="14" r="2.5" />
+        <path d="m8.3 8.9 3.4-1.8M8.3 11.1l3.4 1.8" />
       </svg>
     ),
   },
@@ -106,8 +107,9 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/recurring",
     label: "Recurring",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path d="M10 2a4 4 0 0 0-4 4v1a5 5 0 0 0 5 5h1a5 5 0 0 0 5-5V6a4 4 0 0 0-4-4h-2a2 2 0 0 1-2-2 2 2 0 0 1-2 2h-2Zm0 12a2 2 0 0 0-2-2v-1a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v1a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2Z" />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M15.5 8A5.5 5.5 0 0 0 6 5.5L4.5 7M4.5 12A5.5 5.5 0 0 0 14 14.5l1.5-1.5" />
+        <path d="M4.5 3.5V7H8M15.5 16.5V13H12" />
       </svg>
     ),
   },
@@ -115,8 +117,8 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/liabilities",
     label: "Liabilities",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path d="M10 2a4 4 0 0 0-4 4v1a5 5 0 0 0 5 5h1a5 5 0 0 0 5-5V6a4 4 0 0 0-4-4h-2a2 2 0 0 1-2-2 2 2 0 0 1-2 2h-2Zm0 12a2 2 0 0 0-2-2v-1a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v1a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2Z" />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M10 3v14M6 6.5h6.5a2 2 0 1 1 0 4H7.5a2 2 0 1 0 0 4H14" />
       </svg>
     ),
   },
@@ -124,29 +126,50 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/esop",
     label: "ESOP",
     icon: (
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-        <path
-          fillRule="evenodd"
-          d="M10 2a3 3 0 0 0-3 3v1H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2V5a3 3 0 0 0-3-3Zm-1 4V5a1 1 0 1 1 2 0v1h-2Z"
-          clipRule="evenodd"
-        />
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <rect x="3" y="6.5" width="14" height="10" rx="2" />
+        <path d="M7 6.5V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5" />
+      </svg>
+    ),
+  },
+  {
+    href: "/dashboard/cards",
+    label: "Card Catcher",
+    shortLabel: "Cards",
+    icon: (
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
+        <path d="M2.5 8.5h15" />
       </svg>
     ),
   },
 ];
+
+const MOBILE_PRIMARY_HREFS = [
+  "/dashboard",
+  "/dashboard/holdings",
+  "/dashboard/cards",
+  "/dashboard/activity",
+];
+
+function isRouteActive(pathname: string, href: string) {
+  return href === "/dashboard"
+    ? pathname === "/dashboard"
+    : pathname.startsWith(href);
+}
 
 function BrandMark() {
   return (
     <span className="flex items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm"
+        className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-[#0E1525] text-[#E0B15A] shadow-sm ring-1 ring-[#E0B15A]/30 dark:bg-[#162033]"
       >
-        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4.5 w-4.5">
-          <path d="M3 16.5a1 1 0 0 1 1-1h1.2l1.6-4.8a1 1 0 0 1 1.9 0l1.5 4.4 2.3-8.6a1 1 0 0 1 1.9-.1l1.7 5.6h.9a1 1 0 1 1 0 2h-1.6a1 1 0 0 1-1-.7l-.9-3-2.4 8.9a1 1 0 0 1-1.9.1l-1.7-5-1 3a1 1 0 0 1-1 .7H4a1 1 0 0 1-1-1Z" />
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <path d="M4 14.5 8 9l3 3.5L16 5.5" />
         </svg>
       </span>
-      <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-50">
+      <span className="dw-display whitespace-nowrap text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
         D-worth
       </span>
     </span>
@@ -161,25 +184,35 @@ function SidebarNav({
   onNavigate?: () => void;
 }) {
   return (
-    <nav aria-label="Dashboard sections" className="flex flex-col gap-1">
+    <nav aria-label="Dashboard sections" className="flex flex-col gap-0.5">
       {NAV_ITEMS.map((item) => {
-        const active =
-          item.href === "/dashboard"
-            ? pathname === "/dashboard"
-            : pathname.startsWith(item.href);
+        const active = isRouteActive(pathname, item.href);
         return (
           <Link
             key={item.href}
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
-            className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            className={`group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors ${
               active
-                ? "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
-                : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                ? "bg-[var(--dw-accent-soft)] text-[var(--dw-accent)] dark:text-[var(--dw-accent-ink)]"
+                : "text-slate-600 hover:bg-black/5 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100"
             }`}
           >
-            <span aria-hidden="true" className={active ? "text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-slate-400"}>
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-[var(--dw-accent)] dark:bg-[var(--dw-accent-ink)]"
+              />
+            ) : null}
+            <span
+              aria-hidden="true"
+              className={
+                active
+                  ? "text-[var(--dw-accent)] dark:text-[var(--dw-accent-ink)]"
+                  : "text-slate-400 transition-colors group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300"
+              }
+            >
               {item.icon}
             </span>
             {item.label}
@@ -202,7 +235,6 @@ function UserMenu({
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -225,12 +257,6 @@ function UserMenu({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (open) {
-      menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }
-  }, [open]);
-
   const initials = email.slice(0, 2).toUpperCase();
 
   return (
@@ -242,18 +268,17 @@ function UserMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Account menu for ${email}`}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-[#0E1525] text-xs font-semibold text-[#E0B15A] transition-opacity hover:opacity-90 dark:border-slate-700 dark:bg-slate-800"
       >
         {initials}
       </button>
       {open ? (
         <div
-          ref={menuRef}
           role="menu"
           aria-label="Account"
-          className="absolute right-0 top-11 z-40 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute right-0 top-11 z-40 w-60 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-[#101726]"
         >
-          <p className="truncate px-2 py-1.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+          <p className="truncate px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300">
             {email}
           </p>
           <button
@@ -264,7 +289,7 @@ function UserMenu({
               onSignOut();
             }}
             disabled={signingOut}
-            className="mt-1 flex min-h-11 w-full items-center rounded-md px-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-red-400 dark:hover:bg-red-950"
+            className="mt-1 flex min-h-10 w-full items-center rounded-lg px-2.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60 dark:text-red-400 dark:hover:bg-red-950/60"
           >
             {signingOut ? "Signing out…" : "Sign out"}
           </button>
@@ -274,7 +299,7 @@ function UserMenu({
   );
 }
 
-/** Authenticated shell: session check, sidebar/header navigation and global actions. */
+/** Authenticated shell with architectural sidebar and non-overflowing mobile nav drawer. */
 export function DashboardShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -284,7 +309,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [fixtureMode, setFixtureMode] = useState<boolean | null>(null);
+  const [calendarAttention, setCalendarAttention] = useState(0);
 
   const checkSession = useCallback(async () => {
     setStatus("checking");
@@ -307,7 +334,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     void checkSession();
   }, [checkSession]);
 
-  // Health is informational (fixture banner only); failures stay silent here.
   useEffect(() => {
     let active = true;
     void getHealth()
@@ -321,6 +347,21 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    let active = true;
+    void getCalendarBadge()
+      .then((b) => {
+        if (active) setCalendarAttention(b.attention_count);
+      })
+      .catch(() => {
+        if (active) setCalendarAttention(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [status, dataVersion, pathname]);
 
   const bumpDataVersion = useCallback(() => {
     setDataVersion((value) => value + 1);
@@ -343,7 +384,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     try {
       await logout();
     } catch {
-      // Navigate to sign-in even if the session had already expired.
+      // Navigate to sign-in even if session already expired.
     } finally {
       setSigningOut(false);
       router.replace("/sign-in");
@@ -352,15 +393,15 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   if (status === "checking") {
     return (
-      <main id="main-content" className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <LoadingState label="Checking your session…" />
+      <main id="main-content" className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+        <LoadingState label="Opening your vault…" />
       </main>
     );
   }
 
   if (status === "error" || !user) {
     return (
-      <main id="main-content" className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+      <main id="main-content" className="mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:px-8">
         <ErrorState
           title="Unable to load your session"
           message={error ?? "Please try again."}
@@ -369,6 +410,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       </main>
     );
   }
+
+  const primaryMobileItems = MOBILE_PRIMARY_HREFS.map(
+    (href) => NAV_ITEMS.find((n) => n.href === href)!,
+  );
 
   return (
     <DashboardProvider
@@ -384,61 +429,83 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         fixtureMode,
       }}
     >
-      <div className="min-h-screen bg-slate-100 dark:bg-slate-950">
-        {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white px-4 py-5 dark:border-slate-800 dark:bg-slate-900 md:flex">
-          <Link
-            href="/dashboard"
-            className="rounded-md px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-          >
+      <div className="min-h-screen bg-[var(--dw-canvas)]">
+        {/* Desktop left rail (solid architectural surface) */}
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-[var(--dw-border-color)] bg-[var(--dw-surface)] px-3.5 py-5 md:flex">
+          <Link href="/dashboard" className="rounded-lg px-2 py-1">
             <BrandMark />
           </Link>
-          <p className="mt-1 px-1 text-xs text-slate-500 dark:text-slate-400">
-            Personal portfolio tracker
+          <p className="mt-1 px-2 text-xs text-[var(--dw-muted)]">
+            Wealth ledger
           </p>
-          <div className="mt-6 flex-1">
+
+          <div className="mt-6 flex-1 overflow-y-auto">
             <SidebarNav pathname={pathname} />
           </div>
-          <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-            <p className="truncate px-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+
+          <div className="border-t border-[var(--dw-border-color)] pt-3.5">
+            <p className="truncate px-2 text-xs text-[var(--dw-muted)]">
               {user.email}
             </p>
             <button
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="mt-2 flex min-h-11 w-full items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              className="mt-2 flex min-h-9 w-full items-center justify-center rounded-lg border border-[var(--dw-border-color)] bg-transparent px-3 text-xs font-medium text-[var(--dw-ink)] transition-colors hover:bg-black/5 disabled:opacity-60 dark:hover:bg-white/5"
             >
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
           </div>
         </aside>
 
-        <div className="flex min-h-screen flex-col md:pl-64">
-          {/* Header */}
-          <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-              <Link
-                href="/dashboard"
-                aria-label="D-worth home"
-                className="rounded-md md:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-              >
+        <div className="flex min-h-screen flex-col md:pl-60">
+          {/* Top header */}
+          <header className="sticky top-0 z-30 border-b border-[var(--dw-border-color)] bg-[var(--dw-canvas)]">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6 lg:px-8">
+              <Link href="/dashboard" aria-label="D-worth home" className="shrink-0 md:hidden">
                 <BrandMark />
               </Link>
               <div className="hidden md:block" aria-hidden="true" />
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={openAddInvestment}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--dw-accent)] px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[var(--dw-accent-hover)] sm:gap-1.5 sm:px-3.5 sm:text-sm"
                 >
-                  <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-                    <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
+                  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-3.5 w-3.5">
+                    <path d="M10 4v12M4 10h12" />
                   </svg>
                   <span className="hidden sm:inline">Add investment</span>
                   <span className="sm:hidden">Add</span>
                 </button>
                 <RefreshPricesButton variant="header" />
+                <Link
+                  href="/dashboard/calendar"
+                  aria-label={
+                    calendarAttention > 0
+                      ? `Financial Command Calendar (${calendarAttention} upcoming)`
+                      : "Financial Command Calendar"
+                  }
+                  title="Financial Command Calendar"
+                  className={`relative inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors ${
+                    pathname.startsWith("/dashboard/calendar")
+                      ? "border-[var(--dw-accent)] bg-[var(--dw-accent-soft)] text-[var(--dw-accent)] dark:text-[var(--dw-accent-ink)]"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                    <rect x="3" y="4" width="14" height="13" rx="2" />
+                    <path d="M7 2.5v3M13 2.5v3M3 8h14" />
+                  </svg>
+                  {calendarAttention > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white"
+                    >
+                      {calendarAttention > 9 ? "9+" : calendarAttention}
+                    </span>
+                  ) : null}
+                </Link>
                 <ThemeToggle />
                 <UserMenu email={user.email} signingOut={signingOut} onSignOut={handleSignOut} />
               </div>
@@ -447,58 +514,91 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
           <main
             id="main-content"
-            className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-6 sm:px-6 md:pb-10 lg:px-8"
+            className="dw-sheet-in mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-7 sm:px-6 md:pb-12 lg:px-8"
           >
             {children}
 
-            <footer className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
-              <p className="flex items-center gap-2">
-                Reporting currency INR · Indian stock and mutual-fund prices are end-of-day (EOD),
-                not live · D-worth is a personal-use tracker, not investment advice.
-                {fixtureMode === true && (
-                  <span className="ml-2 text-[10px] font-medium text-slate-400 uppercase tracking-wider">
-                    Fixture mode
-                  </span>
-                )}
-              </p>
-              <p className="mt-1">
-                Signed in as <span className="font-medium text-slate-800 dark:text-slate-200">{user.email}</span> ·
-                Base currency {user.base_currency}
-              </p>
+            <footer className="mt-12 border-t border-slate-200/80 pt-4 text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  Reporting currency {user.base_currency}. Indian stock and mutual-fund prices reflect end-of-day data, not live quotes.
+                  {fixtureMode === true ? " Fixture mode active." : ""}
+                </p>
+                <p className="text-slate-500 dark:text-slate-500">
+                  Signed in as {user.email}
+                </p>
+              </div>
             </footer>
           </main>
         </div>
 
-        {/* Mobile bottom navigation */}
+        {/* Mobile bottom nav: 4 primary destinations + More sheet */}
         <nav
-          aria-label="Dashboard sections"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:hidden"
+          aria-label="Primary mobile navigation"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--dw-border-color)] bg-[var(--dw-surface)] md:hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          <div className="flex overflow-x-auto">
-            {NAV_ITEMS.map((item) => {
-              const active =
-                item.href === "/dashboard"
-                  ? pathname === "/dashboard"
-                  : pathname.startsWith(item.href);
+          <div className="grid grid-cols-5">
+            {primaryMobileItems.map((item) => {
+              const active = isRouteActive(pathname, item.href);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-h-14 min-w-[4.5rem] flex-1 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap px-1 py-2 text-[11px] font-medium ${
+                  className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
                     active
-                      ? "text-blue-700 dark:text-blue-300"
-                      : "text-slate-600 dark:text-slate-400"
+                      ? "text-[var(--dw-accent)] dark:text-[var(--dw-accent-ink)]"
+                      : "text-slate-500 dark:text-slate-400"
                   }`}
                 >
                   {item.icon}
-                  {item.label}
+                  <span>{item.shortLabel ?? item.label}</span>
                 </Link>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="More sections"
+              className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400"
+            >
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="h-[18px] w-[18px]">
+                <path d="M4 6h12M4 10h12M4 14h12" />
+              </svg>
+              <span>More</span>
+            </button>
           </div>
         </nav>
+
+        {/* Mobile slide-up drawer */}
+        {mobileMenuOpen ? (
+          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="All sections">
+            <div
+              className="absolute inset-0 bg-black/65"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <div className="absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto rounded-t-2xl border-t border-[var(--dw-border-color)] bg-[var(--dw-surface)] px-4 pb-8 pt-4 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="dw-display text-base font-semibold text-slate-900 dark:text-slate-50">
+                  All sections
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close menu"
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  ✕
+                </button>
+              </div>
+              <SidebarNav
+                pathname={pathname}
+                onNavigate={() => setMobileMenuOpen(false)}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {wizardOpen ? <AddInvestmentWizard onClose={() => setWizardOpen(false)} /> : null}

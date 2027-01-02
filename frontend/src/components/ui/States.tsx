@@ -40,10 +40,12 @@ interface EmptyStateProps {
 /** Empty state with a clear explanation and optional next step. */
 export function EmptyState({ title, description, action }: EmptyStateProps) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm">
-      <p className="font-semibold text-slate-900">{title}</p>
-      {description ? <p className="mt-1 text-slate-700">{description}</p> : null}
-      {action ? <div className="mt-3">{action}</div> : null}
+    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-7 text-sm dark:border-slate-700 dark:bg-slate-900/60">
+      <p className="font-semibold text-slate-900 dark:text-slate-100">{title}</p>
+      {description ? (
+        <p className="mt-1 max-w-prose text-slate-600 dark:text-slate-400">{description}</p>
+      ) : null}
+      {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
 }

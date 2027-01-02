@@ -830,3 +830,253 @@ export function commitImportFile(input: {
     body: form,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Card Catcher
+// ---------------------------------------------------------------------------
+
+export function getCardSummary(): Promise<import("@/lib/types").CardSummaryOut> {
+  return apiRequest<import("@/lib/types").CardSummaryOut>("/cards/summary");
+}
+
+export function listCards(params?: {
+  search?: string;
+  card_type?: string;
+  bank_name?: string;
+  card_network?: string;
+  owner_name?: string;
+  ownership_type?: string;
+  status?: string;
+  sort?: string;
+}): Promise<import("@/lib/types").CardOut[]> {
+  const qs = new URLSearchParams();
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (v) qs.set(k, v);
+    }
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<import("@/lib/types").CardOut[]>(`/cards${suffix}`);
+}
+
+export function getCardDetail(cardId: string): Promise<import("@/lib/types").CardDetailOut> {
+  return apiRequest<import("@/lib/types").CardDetailOut>(`/cards/${cardId}`);
+}
+
+export function createCard(
+  input: import("@/lib/types").CardCreateInput,
+): Promise<import("@/lib/types").CardOut> {
+  return apiRequest<import("@/lib/types").CardOut>("/cards", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function updateCard(
+  cardId: string,
+  input: import("@/lib/types").CardUpdateInput,
+): Promise<import("@/lib/types").CardOut> {
+  return apiRequest<import("@/lib/types").CardOut>(`/cards/${cardId}`, {
+    method: "PATCH",
+    body: input,
+  });
+}
+
+export function deleteCard(cardId: string): Promise<void> {
+  return apiRequest<void>(`/cards/${cardId}`, { method: "DELETE" });
+}
+
+export function listCardOwners(params?: {
+  ownership_type?: string;
+  search?: string;
+}): Promise<import("@/lib/types").OwnerDirectoryEntry[]> {
+  const qs = new URLSearchParams();
+  if (params?.ownership_type) qs.set("ownership_type", params.ownership_type);
+  if (params?.search) qs.set("search", params.search);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<import("@/lib/types").OwnerDirectoryEntry[]>(`/cards/owners${suffix}`);
+}
+
+export function loadSampleCards(): Promise<{
+  cards_created: number;
+  offers_created: number;
+  message: string;
+}> {
+  return apiRequest("/cards/sample", { method: "POST" });
+}
+
+export function findBestCards(
+  input: import("@/lib/types").CardFinderRequest,
+): Promise<import("@/lib/types").CardFinderResponse> {
+  return apiRequest<import("@/lib/types").CardFinderResponse>("/cards/finder", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function listCardOffers(params?: {
+  search?: string;
+  category?: string;
+  status?: string;
+  card_id?: string;
+}): Promise<import("@/lib/types").CardOfferOut[]> {
+  const qs = new URLSearchParams();
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (v) qs.set(k, v);
+    }
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<import("@/lib/types").CardOfferOut[]>(`/card-offers${suffix}`);
+}
+
+export function createCardOffer(
+  input: import("@/lib/types").CardOfferCreateInput,
+): Promise<import("@/lib/types").CardOfferOut> {
+  return apiRequest<import("@/lib/types").CardOfferOut>("/card-offers", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function updateCardOffer(
+  offerId: string,
+  input: import("@/lib/types").CardOfferUpdateInput,
+): Promise<import("@/lib/types").CardOfferOut> {
+  return apiRequest<import("@/lib/types").CardOfferOut>(`/card-offers/${offerId}`, {
+    method: "PATCH",
+    body: input,
+  });
+}
+
+export function deleteCardOffer(offerId: string): Promise<void> {
+  return apiRequest<void>(`/card-offers/${offerId}`, { method: "DELETE" });
+}
+
+export function searchCardCatalogue(params: {
+  q?: string;
+  issuer?: string;
+  network?: string;
+  limit?: number;
+}): Promise<import("@/lib/types").CardCatalogueOut[]> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.issuer) qs.set("issuer", params.issuer);
+  if (params.network) qs.set("network", params.network);
+  if (params.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<import("@/lib/types").CardCatalogueOut[]>(
+    `/cards/catalogue/search${suffix}`,
+  );
+}
+
+export function listCatalogueSources(): Promise<import("@/lib/types").CardSyncSourceOut[]> {
+  return apiRequest<import("@/lib/types").CardSyncSourceOut[]>("/cards/catalogue/sources");
+}
+
+export function syncCardCatalogue(): Promise<{
+  provider: string;
+  cards_upserted: number;
+  benefits_count: number;
+  snapshot_as_of: string | null;
+  source_url: string;
+  license: string;
+}> {
+  return apiRequest("/cards/catalogue/sync", { method: "POST" });
+}
+
+export function listCatalogueBenefits(params?: {
+  q?: string;
+  category?: string;
+  owned_only?: boolean;
+  limit?: number;
+}): Promise<import("@/lib/types").CatalogueBenefitItemOut[]> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set("q", params.q);
+  if (params?.category) qs.set("category", params.category);
+  if (params?.owned_only) qs.set("owned_only", "true");
+  if (params?.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<import("@/lib/types").CatalogueBenefitItemOut[]>(
+    `/cards/catalogue/benefits${suffix}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Financial Command Calendar
+// ---------------------------------------------------------------------------
+
+export function getCalendarView(params: {
+  start_date: string;
+  end_date: string;
+  horizon_days?: number;
+  event_types?: string[];
+  statuses?: string[];
+  search?: string;
+  institution?: string;
+  min_amount?: string;
+  max_amount?: string;
+}): Promise<import("@/lib/types").CalendarResponseOut> {
+  const qs = new URLSearchParams({
+    start_date: params.start_date,
+    end_date: params.end_date,
+  });
+  if (params.horizon_days) qs.set("horizon_days", String(params.horizon_days));
+  if (params.event_types?.length) qs.set("event_types", params.event_types.join(","));
+  if (params.statuses?.length) qs.set("statuses", params.statuses.join(","));
+  if (params.search) qs.set("search", params.search);
+  if (params.institution) qs.set("institution", params.institution);
+  if (params.min_amount) qs.set("min_amount", params.min_amount);
+  if (params.max_amount) qs.set("max_amount", params.max_amount);
+  return apiRequest<import("@/lib/types").CalendarResponseOut>(`/calendar?${qs.toString()}`);
+}
+
+export function getCalendarBadge(): Promise<import("@/lib/types").CalendarBadgeOut> {
+  return apiRequest<import("@/lib/types").CalendarBadgeOut>("/calendar/badge");
+}
+
+export function createCalendarEvent(
+  input: import("@/lib/types").CalendarEventCreateInput,
+): Promise<import("@/lib/types").CalendarEventOut> {
+  return apiRequest<import("@/lib/types").CalendarEventOut>("/calendar/events", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function deleteCalendarEvent(eventId: string): Promise<void> {
+  return apiRequest<void>(`/calendar/events/${eventId}`, { method: "DELETE" });
+}
+
+export function updateOccurrenceStatus(input: {
+  source_type: string | null;
+  source_record_id: string | null;
+  event_type: import("@/lib/types").CalendarEventType;
+  title: string;
+  institution: string | null;
+  event_date: string;
+  amount: string | null;
+  currency?: string;
+  is_income?: boolean;
+  status: "paid" | "skipped" | "cancelled" | "upcoming";
+  notes?: string | null;
+}): Promise<import("@/lib/types").CalendarEventOut> {
+  return apiRequest<import("@/lib/types").CalendarEventOut>("/calendar/occurrences/status", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function getCalendarPreferences(): Promise<import("@/lib/types").CalendarPreferenceOut> {
+  return apiRequest<import("@/lib/types").CalendarPreferenceOut>("/calendar/preferences");
+}
+
+export function updateCalendarPreferences(input: {
+  banking_state?: string;
+  reminder_defaults?: Record<string, number[]>;
+}): Promise<import("@/lib/types").CalendarPreferenceOut> {
+  return apiRequest<import("@/lib/types").CalendarPreferenceOut>("/calendar/preferences", {
+    method: "PATCH",
+    body: input,
+  });
+}

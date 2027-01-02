@@ -1,6 +1,18 @@
 from app.models.alerts import Alert, AlertNotification
 from app.models.audit import AuditLog
 from app.models.base import Base
+from app.models.calendar import (
+    BankHoliday,
+    CalendarPreference,
+    FinancialCalendarEvent,
+)
+from app.models.cards import (
+    BankCard,
+    CardCatalogue,
+    CardOffer,
+    CardOfferLink,
+    CardSyncSource,
+)
 from app.models.corporate_actions import CorporateAction
 from app.models.esop import EsopGrant
 from app.models.goals import FinancialGoal, Goal, GoalContribution
@@ -25,10 +37,18 @@ __all__ = [
     "Alert",
     "AlertNotification",
     "AuditLog",
+    "BankCard",
+    "BankHoliday",
     "Base",
+    "CalendarPreference",
+    "CardCatalogue",
+    "CardOffer",
+    "CardOfferLink",
+    "CardSyncSource",
     "CorporateAction",
     "DataProvider",
     "EsopGrant",
+    "FinancialCalendarEvent",
     "FinancialGoal",
     "FxRate",
     "Goal",
