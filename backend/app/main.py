@@ -24,6 +24,7 @@ from app.api.routes import (
     liabilities,
     manual_valuations,
     market,
+    money_manager,
     net_worth,
     portfolios,
     providers,
@@ -148,6 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cards.router, prefix=prefix)
     app.include_router(cards.offers_router, prefix=prefix)
     app.include_router(calendar.router, prefix=prefix)
+    app.include_router(money_manager.router, prefix=prefix)
     app.include_router(liabilities.router, prefix=prefix)
     app.include_router(net_worth.router, prefix=prefix)
     return app

@@ -1,145 +1,265 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
-import { getValuationHistory } from "@/lib/api";
-import { formatCompactInr, formatDate, formatInr } from "@/lib/format";
+import { TiltSurface } from "@/components/ui/TiltSurface";
+import { getValuation, getValuationHistory } from "@/lib/api";
+import { formatDate, formatInr } from "@/lib/format";
 import { useApiResource } from "@/lib/hooks";
 
-type Benchmark = "none" | "sp500" | "gold" | "nifty50";
+type BenchmarkPreset = "none" | "nifty50" | "sp500" | "gold" | "fd" | "custom";
 
-const BENCHMARK_OPTIONS: Array<{ value: Benchmark; label: string; supported: boolean }> = [
-  { value: "none", label: "None (portfolio only)", supported: true },
-  { value: "sp500", label: "S&P 500", supported: true },
-  { value: "gold", label: "Gold", supported: true },
-  { value: "nifty50", label: "NIFTY 50", supported: false },
-];
+const BENCHMARK_META: Record<
+  BenchmarkPreset,
+  { label: string; refCagr: number | null; note: string }
+> = {
+  none: { label: "None (portfolio only)", refCagr: null, note: "" },
+  nifty50: {
+    label: "NIFTY 50 Index (~12% ref CAGR)",
+    refCagr: 12,
+    note: "Illustrative reference curve compounding at 12% p.a. (not live index ticks).",
+  },
+  sp500: {
+    label: "S&P 500 (~10% ref CAGR)",
+    refCagr: 10,
+    note: "Illustrative reference curve compounding at 10% p.a.",
+  },
+  gold: {
+    label: "Gold (~9% ref CAGR)",
+    refCagr: 9,
+    note: "Illustrative reference curve compounding at 9% p.a.",
+  },
+  fd: {
+    label: "Bank FD / Liquid (~7% ref CAGR)",
+    refCagr: 7,
+    note: "Illustrative reference curve compounding at 7% p.a.",
+  },
+  custom: {
+    label: "Custom fund / benchmark CAGR",
+    refCagr: null,
+    note: "Compounds at your entered annual return rate for side-by-side comparison.",
+  },
+};
 
-const WIDTH = 640;
-const HEIGHT = 240;
-const PAD_LEFT = 60;
-const PAD_RIGHT = 24;
-const PAD_TOP = 32;
-const PAD_BOTTOM = 34;
-
-/** Portfolio vs benchmark growth chart, both indexed to a ₹10,000 base.
- * Portfolio series comes from backend valuation history. Benchmark values are
- * not fabricated: unsupported/unavailable benchmarks are shown as notices. */
+/** Portfolio (or selected asset class slice) vs Benchmark / Fund comparison.
+ * Guards against zero-base division so SVG attributes never receive NaN. */
 export function BenchmarkComparison() {
-  const [benchmark, setBenchmark] = useState<Benchmark>("none");
+  const [benchmark, setBenchmark] = useState<BenchmarkPreset>("nifty50");
+  const [customFundName, setCustomFundName] = useState("Target Mutual Fund");
+  const [customCagr, setCustomCagr] = useState("14");
+  const [scope, setScope] = useState<string>("entire");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
   const fetchHistory = useCallback(
-    (signal: AbortSignal) =>
-      getValuationHistory({ fromDate, toDate, signal }),
+    (signal: AbortSignal) => getValuationHistory({ fromDate, toDate, signal }),
     [fromDate, toDate],
   );
+  const fetchVal = useCallback((signal: AbortSignal) => getValuation({ signal }), []);
 
   const result = useApiResource(fetchHistory, [fromDate, toDate]);
+  const valResult = useApiResource(fetchVal, []);
 
-  const data = result.data;
-  const points = data?.points ?? [];
-  const selected = BENCHMARK_OPTIONS.find((o) => o.value === benchmark)!;
-  const benchmarkUnsupported = selected.value !== "none" && !selected.supported;
-  const benchmarkUnavailable = selected.value !== "none" && selected.supported;
+  const points = result.data?.points ?? [];
+  const positions = valResult.data?.positions ?? [];
 
-  // Index portfolio points to a ₹10,000 base for display scaling only.
-  // String amounts are preserved in tooltips; numeric conversion is used only
-  // for pixel scaling, matching the existing history chart pattern.
-  const baseValue = points.length > 0 ? Number(points[0].total_inr) : 0;
-  const indexedPoints = points.map((p) => {
-    const value = Number(p.total_inr);
-    const indexed = baseValue > 0 ? (value / baseValue) * 10000 : 0;
-    return { ...p, indexed };
-  });
+  const assetClasses = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of positions) {
+      if (p.asset_class) set.add(p.asset_class);
+    }
+    return Array.from(set).sort();
+  }, [positions]);
 
-  const maxIndexed =
-    indexedPoints.length > 0
-      ? Math.max(...indexedPoints.map((p) => p.indexed))
-      : 1;
+  const effectiveCagr = useMemo(() => {
+    if (benchmark === "none") return null;
+    if (benchmark === "custom") {
+      const n = Number(customCagr);
+      return Number.isFinite(n) && n >= -90 && n <= 200 ? n : null;
+    }
+    return BENCHMARK_META[benchmark].refCagr;
+  }, [benchmark, customCagr]);
+
+  const benchLabel =
+    benchmark === "custom"
+      ? `${customFundName.trim() || "Custom fund"} (${effectiveCagr ?? 0}%)`
+      : BENCHMARK_META[benchmark].label;
+
+  const chartData = useMemo(() => {
+    if (points.length === 0) return [];
+    const basePortfolio = Number(points[0].total_inr);
+    const startMs = new Date(`${points[0].valuation_date}T00:00:00`).getTime();
+    const safeBase = Number.isFinite(basePortfolio) && basePortfolio > 0 ? basePortfolio : 0;
+
+    return points.map((p) => {
+      const val = Number(p.total_inr);
+      const indexedPortfolio =
+        safeBase > 0 && Number.isFinite(val)
+          ? Number(((val / safeBase) * 10000).toFixed(2))
+          : 10000;
+
+      const elapsedYears =
+        (new Date(`${p.valuation_date}T00:00:00`).getTime() - startMs) /
+        (365.25 * 86_400_000);
+      const safeYears = Number.isFinite(elapsedYears) && elapsedYears > 0 ? elapsedYears : 0;
+      const indexedBench =
+        effectiveCagr !== null
+          ? Number((10000 * Math.pow(1 + effectiveCagr / 100, safeYears)).toFixed(2))
+          : null;
+
+      return {
+        date: p.valuation_date,
+        label: formatDate(p.valuation_date),
+        rawPortfolio: p.total_inr,
+        portfolio: indexedPortfolio,
+        benchmark: indexedBench,
+      };
+    });
+  }, [points, effectiveCagr]);
+
+  const selectedScopeShare = useMemo(() => {
+    if (scope === "entire" || !valResult.data?.by_asset_class) return null;
+    const match = valResult.data.by_asset_class.find((r) => r.asset_class === scope);
+    return match ? match : null;
+  }, [scope, valResult.data]);
+
+  const lastPoint = chartData.length > 0 ? chartData[chartData.length - 1] : null;
+  const alpha =
+    lastPoint && lastPoint.benchmark !== null
+      ? Number((lastPoint.portfolio - lastPoint.benchmark).toFixed(2))
+      : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-5 sm:p-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
-          Benchmark comparison
-        </h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Portfolio growth indexed to a ₹10,000 base. Benchmark series are not
-          fabricated — unsupported or unavailable benchmarks are shown as notices.
+        <h2 className="dw-display text-xl font-semibold tracking-tight text-[var(--dw-ink)]">
+          Portfolio vs benchmark &amp; fund comparison
+        </h2>
+        <p className="mt-1 text-sm text-[var(--dw-muted)]">
+          Compare your entire portfolio (or a selected slice) indexed to ₹10,000 against any benchmark or custom fund CAGR.
         </p>
       </div>
 
       {/* Controls */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div>
-            <label htmlFor="benchmark-select" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Benchmark
-            </label>
-            <select
-              id="benchmark-select"
-              value={benchmark}
-              onChange={(event) => setBenchmark(event.target.value as Benchmark)}
-              className="mt-1 block w-full rounded-md border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/30 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-            >
-              {BENCHMARK_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value} disabled={!option.supported && option.value !== "none"}>
-                  {option.label}
-                  {!option.supported ? " (unsupported)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="benchmark-from" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              From
-            </label>
-            <input
-              id="benchmark-from"
-              type="date"
-              value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
-              className="mt-1 block w-full rounded-md border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/30 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
-          <div>
-            <label htmlFor="benchmark-to" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              To
-            </label>
-            <input
-              id="benchmark-to"
-              type="date"
-              value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-              className="mt-1 block w-full rounded-md border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/30 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
-          <div className="mt-[26px]">
-            <button
-              type="button"
-              onClick={result.reload}
-              disabled={result.status === "loading"}
-              className="min-h-11 inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              Refresh
-            </button>
-          </div>
+      <div className="grid gap-4 rounded-xl border border-[var(--dw-border-color)] bg-[var(--dw-surface-subtle)]/50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <label htmlFor="scope-select" className="block text-xs font-medium text-[var(--dw-ink)]">
+            Compare scope
+          </label>
+          <select
+            id="scope-select"
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="entire">Entire portfolio</option>
+            {assetClasses.map((ac) => (
+              <option key={ac} value={ac}>
+                {ac.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())} slice
+              </option>
+            ))}
+          </select>
         </div>
 
-        {benchmarkUnsupported ? (
-          <p className="mt-3 text-xs text-red-800 dark:text-red-300" role="alert">
-            NIFTY 50 is not a supported benchmark in this backend.
-          </p>
-        ) : benchmarkUnavailable ? (
-          <p className="mt-3 text-xs text-amber-900 dark:text-amber-200">
-            {selected.label} data is not yet available from the backend; only the portfolio
-            series is shown.
-          </p>
+        <div>
+          <label htmlFor="benchmark-select" className="block text-xs font-medium text-[var(--dw-ink)]">
+            Benchmark / fund
+          </label>
+          <select
+            id="benchmark-select"
+            value={benchmark}
+            onChange={(e) => setBenchmark(e.target.value as BenchmarkPreset)}
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            {Object.entries(BENCHMARK_META).map(([k, m]) => (
+              <option key={k} value={k}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="benchmark-from" className="block text-xs font-medium text-[var(--dw-ink)]">
+            From date
+          </label>
+          <input
+            id="benchmark-from"
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="benchmark-to" className="block text-xs font-medium text-[var(--dw-ink)]">
+            To date
+          </label>
+          <input
+            id="benchmark-to"
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+
+        {benchmark === "custom" ? (
+          <>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-[var(--dw-ink)]">
+                Fund / benchmark name
+              </label>
+              <input
+                value={customFundName}
+                onChange={(e) => setCustomFundName(e.target.value)}
+                placeholder="e.g. Parag Parikh Flexi Cap"
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--dw-ink)]">
+                Expected CAGR (%)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="-90"
+                max="200"
+                value={customCagr}
+                onChange={(e) => setCustomCagr(e.target.value)}
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+          </>
         ) : null}
-      </section>
+      </div>
+
+      {selectedScopeShare ? (
+        <div className="rounded-lg border border-[var(--dw-border-color)] bg-[var(--dw-accent-soft)] px-4 py-2.5 text-xs text-[var(--dw-ink)]">
+          Selected slice currently holds{" "}
+          <span className="font-semibold tabular-nums">
+            {formatInr(selectedScopeShare.total_inr)}
+          </span>{" "}
+          ({selectedScopeShare.allocation_pct ?? "—"}% of portfolio). Historical curve below shows consolidated portfolio valuation until per-slice history is recorded.
+        </div>
+      ) : null}
+
+      {benchmark !== "none" ? (
+        <p className="text-xs text-[var(--dw-muted)]">{BENCHMARK_META[benchmark].note}</p>
+      ) : null}
 
       {result.status === "error" && !result.data ? (
         <ErrorState
@@ -148,175 +268,99 @@ export function BenchmarkComparison() {
           onRetry={result.reload}
         />
       ) : result.status === "loading" ? (
-        <div className="space-y-2" aria-busy="true">
-          <LoadingState label="Loading portfolio history…" />
-        </div>
-      ) : points.length === 0 ? (
+        <LoadingState label="Loading portfolio history…" />
+      ) : chartData.length === 0 ? (
         <EmptyState
-          title="No valuation history"
-          description="Record valuations over multiple dates to see portfolio growth."
+          title="No valuation history yet"
+          description="Record investments over multiple dates to plot portfolio growth against any benchmark."
         />
       ) : (
-        <>
-          <section
-            aria-labelledby="benchmark-chart-heading"
-            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <h3 id="benchmark-chart-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <TiltSurface
+          intensity={2.5}
+          className="rounded-xl border border-[var(--dw-border-color)] bg-[var(--dw-surface)] p-5 shadow-sm"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--dw-ink)]">
                 Growth of ₹10,000
               </h3>
-              <p className="ml-auto text-xs text-slate-600 dark:text-slate-400">
-                {points.length} recorded point{points.length === 1 ? "" : "s"}
+              <p className="text-xs text-[var(--dw-muted)]">
+                {chartData.length} recorded {chartData.length === 1 ? "point" : "points"}
+                {Number(points[0].total_inr) === 0
+                  ? " (portfolio base is ₹0 — indexed flat at ₹10,000 until positions are added)"
+                  : ""}
               </p>
             </div>
+            {alpha !== null ? (
+              <div className="text-right">
+                <p className="text-[11px] text-[var(--dw-muted)]">Spread vs reference</p>
+                <p
+                  className={`text-sm font-semibold tabular-nums ${
+                    alpha >= 0
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-700 dark:text-rose-400"
+                  }`}
+                >
+                  {alpha >= 0 ? "+" : ""}
+                  {formatInr(String(alpha))}
+                </p>
+              </div>
+            ) : null}
+          </div>
 
-            <div className="relative" style={{ height: HEIGHT + 60 }}>
-              <svg
-                viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-                className="h-full w-full"
-                role="img"
-                aria-label={`Portfolio growth indexed to ₹10,000 base from ${formatDate(points[0].valuation_date)} to ${formatDate(points[points.length - 1].valuation_date)}`}
-              >
-                <defs>
-                  <linearGradient id="portfolio-gradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2563eb" stopOpacity="0.25" />
-                    <stop offset="100%" stopColor="#2563eb" stopOpacity="0.02" />
-                  </linearGradient>
-                </defs>
-
-                {/* Horizontal gridlines */}
-                {[0, 25, 50, 75, 100].map((pct) => {
-                  const y = PAD_TOP + (1 - pct / 100) * (HEIGHT - PAD_TOP - PAD_BOTTOM);
-                  return (
-                    <g key={pct}>
-                      <line
-                        x1={PAD_LEFT}
-                        y1={y}
-                        x2={WIDTH - PAD_RIGHT}
-                        y2={y}
-                        stroke="currentColor"
-                        strokeWidth="1"
-                        className="text-slate-200 dark:text-slate-800"
-                      />
-                      <text
-                        x={PAD_LEFT - 8}
-                        y={y + 4}
-                        textAnchor="end"
-                        className="fill-slate-500 text-[10px] dark:fill-slate-400"
-                      >
-                        {pct === 0 ? "0" : `${Math.round((pct / 100) * maxIndexed)}`}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {/* Portfolio area + line */}
-                {indexedPoints.length > 0 ? (
-                  <>
-                    <path
-                      d={buildAreaPath(indexedPoints, maxIndexed)}
-                      fill="url(#portfolio-gradient)"
-                      stroke="none"
-                    />
-                    <path
-                      d={buildLinePath(indexedPoints, maxIndexed)}
-                      fill="none"
-                      stroke="#2563eb"
-                      strokeWidth="2.5"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                      className="dark:stroke-blue-400"
-                    />
-                    {indexedPoints.map((p, idx) => (
-                      <circle
-                        key={p.valuation_date}
-                        cx={PAD_LEFT + (idx / Math.max(indexedPoints.length - 1, 1)) * (WIDTH - PAD_LEFT - PAD_RIGHT)}
-                        cy={PAD_TOP + (1 - p.indexed / maxIndexed) * (HEIGHT - PAD_TOP - PAD_BOTTOM)}
-                        r={3}
-                        fill="#2563eb"
-                        tabIndex={0}
-                        aria-label={`${formatDate(p.valuation_date)}: ₹10,000 base → ${formatCompactInr(String(p.indexed))}`}
-                        onMouseEnter={() => {}}
-                        onFocus={() => {}}
-                        className="cursor-pointer outline-none focus-visible:stroke-slate-900 focus-visible:stroke-2 dark:focus-visible:stroke-white"
-                      />
-                    ))}
-                  </>
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  axisLine={false}
+                  tickLine={false}
+                  minTickGap={24}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={64}
+                  tickFormatter={(v) => `₹${Math.round(Number(v)).toLocaleString("en-IN")}`}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#111416",
+                    border: "1px solid #2A2E31",
+                    borderRadius: "8px",
+                    color: "#EDEBE4",
+                    fontSize: "12px",
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "12px" }} />
+                <Line
+                  type="monotone"
+                  dataKey="portfolio"
+                  name="Your portfolio"
+                  stroke="#16805f"
+                  strokeWidth={2.5}
+                  dot={{ r: 3, fill: "#16805f" }}
+                  activeDot={{ r: 5 }}
+                />
+                {effectiveCagr !== null ? (
+                  <Line
+                    type="monotone"
+                    dataKey="benchmark"
+                    name={benchLabel}
+                    stroke="#d4ac54"
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                    dot={false}
+                  />
                 ) : null}
-
-                {/* X-axis labels */}
-                <text
-                  x={PAD_LEFT}
-                  y={HEIGHT - 6}
-                  textAnchor="start"
-                  className="fill-slate-500 text-[10px] dark:fill-slate-400"
-                >
-                  {formatDate(points[0].valuation_date)}
-                </text>
-                <text
-                  x={WIDTH - PAD_RIGHT}
-                  y={HEIGHT - 6}
-                  textAnchor="end"
-                  className="fill-slate-500 text-[10px] dark:fill-slate-400"
-                >
-                  {formatDate(points[points.length - 1].valuation_date)}
-                </text>
-              </svg>
-            </div>
-
-            <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-              Portfolio grew from {formatInr(points[0].total_inr)} to{" "}
-              {formatInr(points[points.length - 1].total_inr)}. Values are backend-computed;
-              the ₹10,000 indexing is for display only. Hover/focus a point for the exact amount.
-            </p>
-          </section>
-
-          {/* Relative performance summary */}
-          {points.length > 1 && (
-            <section
-              aria-labelledby="relative-performance-heading"
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              <h3 id="relative-performance-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">
-                Relative performance
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                Benchmark comparison requires backend benchmark series, which are not yet
-                available. The portfolio series above shows your recorded growth; select a
-                benchmark once backend data is supported.
-              </p>
-            </section>
-          )}
-        </>
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </TiltSurface>
       )}
     </div>
   );
-}
-
-function buildLinePath(
-  points: Array<{ indexed: number }>,
-  maxIndexed: number,
-): string {
-  return points
-    .map((p, idx) => {
-      const x =
-        PAD_LEFT + (idx / Math.max(points.length - 1, 1)) * (WIDTH - PAD_LEFT - PAD_RIGHT);
-      const y = PAD_TOP + (1 - p.indexed / maxIndexed) * (HEIGHT - PAD_TOP - PAD_BOTTOM);
-      return `${idx === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(" ");
-}
-
-function buildAreaPath(
-  points: Array<{ indexed: number }>,
-  maxIndexed: number,
-): string {
-  if (points.length === 0) return "";
-  const xLast =
-    PAD_LEFT +
-    ((points.length - 1) / Math.max(points.length - 1, 1)) * (WIDTH - PAD_LEFT - PAD_RIGHT);
-  const xFirst = PAD_LEFT;
-  const bottom = HEIGHT - PAD_BOTTOM;
-  return `${buildLinePath(points, maxIndexed)} L${xLast.toFixed(2)},${bottom.toFixed(2)} L${xFirst.toFixed(2)},${bottom.toFixed(2)} Z`;
 }

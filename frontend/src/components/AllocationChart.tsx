@@ -29,7 +29,32 @@ function formatAssetLabel(value: string): string {
  */
 export function AllocationChart({ rows }: { rows: AssetClassBreakdownOut[] }) {
   const nonZero = rows.filter((r) => isPositiveDecimal(r.allocation_pct ?? "0"));
-  if (nonZero.length === 0) return null;
+  if (nonZero.length === 0) {
+    return (
+      <section
+        aria-labelledby="allocation-chart-heading"
+        className="flex h-full flex-col justify-between rounded-xl border border-[var(--dw-border-color)] bg-[var(--dw-surface)] p-5 shadow-sm"
+      >
+        <h3
+          id="allocation-chart-heading"
+          className="text-sm font-semibold text-[var(--dw-ink)]"
+        >
+          Asset allocation
+        </h3>
+        <div className="my-6 flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <div
+            aria-hidden="true"
+            className="flex h-28 w-28 items-center justify-center rounded-full border-[14px] border-[var(--dw-surface-subtle)]"
+          >
+            <span className="text-xs font-medium text-[var(--dw-muted)]">No data</span>
+          </div>
+          <p className="max-w-xs text-xs leading-relaxed text-[var(--dw-muted)]">
+            Add stocks, mutual funds, gold, or cash to see your live portfolio allocation breakdown here.
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   const data = nonZero.map((row, idx) => ({
     name: formatAssetLabel(row.asset_class),

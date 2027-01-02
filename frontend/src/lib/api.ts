@@ -1080,3 +1080,217 @@ export function updateCalendarPreferences(input: {
     body: input,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Personal Money Manager
+// ---------------------------------------------------------------------------
+
+export function getMMOverview(period?: string): Promise<import("@/lib/types").MMOverviewOut> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+  return apiRequest<import("@/lib/types").MMOverviewOut>(`/money-manager/overview${qs}`);
+}
+
+export function getMMExpenseAnalytics(params?: {
+  period?: string;
+  payment_method?: string;
+  category_id?: string;
+  merchant?: string;
+}): Promise<import("@/lib/types").MMExpenseAnalyticsOut> {
+  const qs = new URLSearchParams();
+  if (params?.period) qs.set("period", params.period);
+  if (params?.payment_method) qs.set("payment_method", params.payment_method);
+  if (params?.category_id) qs.set("category_id", params.category_id);
+  if (params?.merchant) qs.set("merchant", params.merchant);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<import("@/lib/types").MMExpenseAnalyticsOut>(
+    `/money-manager/expenses/analytics${suffix}`,
+  );
+}
+
+export function getMMCategories(txType?: string): Promise<import("@/lib/types").MMCategoryOut[]> {
+  const qs = txType ? `?tx_type=${encodeURIComponent(txType)}` : "";
+  return apiRequest<import("@/lib/types").MMCategoryOut[]>(`/money-manager/categories${qs}`);
+}
+
+export function createMMCategory(input: {
+  tx_type: import("@/lib/types").MMTxType;
+  name: string;
+  parent_id?: string | null;
+  icon?: string;
+  color?: string;
+  is_essential?: boolean;
+}): Promise<import("@/lib/types").MMCategoryOut> {
+  return apiRequest<import("@/lib/types").MMCategoryOut>("/money-manager/categories", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function getMMTransactions(params?: {
+  period?: string;
+  start_date?: string;
+  end_date?: string;
+  tx_type?: string;
+  category_id?: string;
+  payment_method?: string;
+  card_id?: string;
+  merchant?: string;
+  search?: string;
+  include_excluded?: boolean;
+  sort?: string;
+  limit?: number;
+}): Promise<import("@/lib/types").MMTransactionOut[]> {
+  const qs = new URLSearchParams();
+  if (params?.period) qs.set("period", params.period);
+  if (params?.start_date) qs.set("start_date", params.start_date);
+  if (params?.end_date) qs.set("end_date", params.end_date);
+  if (params?.tx_type) qs.set("tx_type", params.tx_type);
+  if (params?.category_id) qs.set("category_id", params.category_id);
+  if (params?.payment_method) qs.set("payment_method", params.payment_method);
+  if (params?.card_id) qs.set("card_id", params.card_id);
+  if (params?.merchant) qs.set("merchant", params.merchant);
+  if (params?.search) qs.set("search", params.search);
+  if (params?.include_excluded !== undefined) qs.set("include_excluded", String(params.include_excluded));
+  if (params?.sort) qs.set("sort", params.sort);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<import("@/lib/types").MMTransactionOut[]>(
+    `/money-manager/transactions${suffix}`,
+  );
+}
+
+export function createMMTransaction(
+  input: import("@/lib/types").MMTransactionInput,
+): Promise<import("@/lib/types").MMTransactionOut> {
+  return apiRequest<import("@/lib/types").MMTransactionOut>("/money-manager/transactions", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function updateMMTransaction(
+  id: string,
+  input: Partial<import("@/lib/types").MMTransactionInput> & { is_excluded?: boolean },
+): Promise<import("@/lib/types").MMTransactionOut> {
+  return apiRequest<import("@/lib/types").MMTransactionOut>(`/money-manager/transactions/${id}`, {
+    method: "PATCH",
+    body: input,
+  });
+}
+
+export function duplicateMMTransaction(id: string): Promise<import("@/lib/types").MMTransactionOut> {
+  return apiRequest<import("@/lib/types").MMTransactionOut>(
+    `/money-manager/transactions/${id}/duplicate`,
+    { method: "POST" },
+  );
+}
+
+export function deleteMMTransaction(id: string): Promise<void> {
+  return apiRequest<void>(`/money-manager/transactions/${id}`, { method: "DELETE" });
+}
+
+export async function uploadMMReceipt(txId: string, file: File): Promise<import("@/lib/types").MMTransactionOut> {
+  const form = new FormData();
+  form.append("file", file);
+  const csrf = readCsrfCookie() ?? memoryCsrfToken;
+  const headers: Record<string, string> = {};
+  if (csrf) headers[CSRF_HEADER_NAME] = csrf;
+  const response = await fetch(`${API_BASE}/money-manager/transactions/${txId}/receipt`, {
+    method: "POST",
+    body: form,
+    credentials: "include",
+    headers,
+  });
+  if (!response.ok) throw await parseError(response);
+  return (await response.json()) as import("@/lib/types").MMTransactionOut;
+}
+
+export function getMMBudgets(period?: string): Promise<import("@/lib/types").MMBudgetListOut> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+  return apiRequest<import("@/lib/types").MMBudgetListOut>(`/money-manager/budgets${qs}`);
+}
+
+export function upsertMMBudget(input: {
+  period_key: string;
+  category_id?: string | null;
+  limit_amount: string;
+  warn_50?: boolean;
+  warn_80?: boolean;
+  warn_100?: boolean;
+}): Promise<import("@/lib/types").MMBudgetListOut> {
+  return apiRequest<import("@/lib/types").MMBudgetListOut>("/money-manager/budgets", {
+    method: "PUT",
+    body: input,
+  });
+}
+
+export function deleteMMBudget(id: string): Promise<void> {
+  return apiRequest<void>(`/money-manager/budgets/${id}`, { method: "DELETE" });
+}
+
+export function getMMAllocationPlan(period?: string): Promise<import("@/lib/types").MMAllocationPlanOut> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+  return apiRequest<import("@/lib/types").MMAllocationPlanOut>(`/money-manager/allocation-plan${qs}`);
+}
+
+export function saveMMAllocationPlan(
+  input: {
+    monthly_income: string;
+    items: import("@/lib/types").MMAllocationItemIn[];
+  },
+  period?: string,
+): Promise<import("@/lib/types").MMAllocationPlanOut> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+  return apiRequest<import("@/lib/types").MMAllocationPlanOut>(`/money-manager/allocation-plan${qs}`, {
+    method: "PUT",
+    body: input,
+  });
+}
+
+export function setMMOpeningBalance(
+  period_key: string,
+  amount: string,
+): Promise<{ period_key: string; explicit_opening_balance: string }> {
+  return apiRequest("/money-manager/opening-balance", {
+    method: "PUT",
+    body: { period_key, amount },
+  });
+}
+
+export function getMMPreferences(): Promise<import("@/lib/types").MMPreferenceOut> {
+  return apiRequest<import("@/lib/types").MMPreferenceOut>("/money-manager/preferences");
+}
+
+export function updateMMPreferences(input: {
+  cycle_mode?: "calendar" | "salary";
+  salary_day?: number;
+  cycle_start_day?: number;
+  emergency_target_months?: number;
+  emergency_manual_target?: string | null;
+  companion_enabled?: boolean;
+  companion_muted?: boolean;
+  companion_accessory?: import("@/lib/types").MMAccessory;
+  dismiss_hours?: number;
+}): Promise<import("@/lib/types").MMPreferenceOut> {
+  return apiRequest<import("@/lib/types").MMPreferenceOut>("/money-manager/preferences", {
+    method: "PATCH",
+    body: input,
+  });
+}
+
+export function syncMMFromDworth(period?: string): Promise<import("@/lib/types").MMSyncResultOut> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+  return apiRequest<import("@/lib/types").MMSyncResultOut>(`/money-manager/sync${qs}`, {
+    method: "POST",
+  });
+}
+
+export function getMMGoals(period?: string): Promise<import("@/lib/types").MMGoalsOverviewOut> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+  return apiRequest<import("@/lib/types").MMGoalsOverviewOut>(`/money-manager/goals${qs}`);
+}
+
+export function getMMReport(period?: string): Promise<import("@/lib/types").MMReportOut> {
+  const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+  return apiRequest<import("@/lib/types").MMReportOut>(`/money-manager/reports${qs}`);
+}

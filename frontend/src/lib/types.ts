@@ -1253,3 +1253,400 @@ export interface CalendarBadgeOut {
   overdue_count: number;
   due_soon_count: number;
 }
+
+// ---------------------------------------------------------------------------
+// Personal Money Manager
+// ---------------------------------------------------------------------------
+
+export type MMTxType = "expense" | "income" | "savings" | "transfer" | "commitment";
+export type MMPaymentMethod =
+  | "cash"
+  | "upi"
+  | "credit_card"
+  | "debit_card"
+  | "bank_transfer"
+  | "other";
+export type MMIncomeStatus = "received" | "expected";
+export type MMSavingsKind =
+  | "sip"
+  | "direct_investment"
+  | "fd"
+  | "rd"
+  | "emergency_fund"
+  | "general"
+  | "other";
+export type MMCommitmentKind =
+  | "none"
+  | "insurance"
+  | "loan_emi"
+  | "card_bill_payment"
+  | "tax"
+  | "other";
+export type MMCompanionMood =
+  | "happy"
+  | "encouraging"
+  | "worried"
+  | "sad"
+  | "celebrating"
+  | "thinking"
+  | "sleeping";
+export type MMAccessory = "none" | "glasses" | "scarf" | "crown" | "headset" | "badge";
+
+export interface MMCategoryOut {
+  id: string;
+  parent_id: string | null;
+  tx_type: MMTxType;
+  name: string;
+  slug: string;
+  icon: string;
+  color: string;
+  is_essential: boolean;
+  is_custom: boolean;
+  sort_order: number;
+}
+
+export interface MMTransactionOut {
+  id: string;
+  tx_type: MMTxType;
+  amount: string;
+  currency: string;
+  category_id: string | null;
+  category_name: string | null;
+  category_icon: string | null;
+  category_color: string | null;
+  is_essential: boolean;
+  subcategory_id: string | null;
+  subcategory_name: string | null;
+  tx_date: string;
+  merchant: string | null;
+  payment_method: MMPaymentMethod;
+  account_label: string | null;
+  card_id: string | null;
+  card_label: string | null;
+  description: string | null;
+  notes: string | null;
+  has_receipt: boolean;
+  receipt_filename: string | null;
+  is_recurring: boolean;
+  recurring_frequency: string | null;
+  income_status: MMIncomeStatus | null;
+  savings_kind: MMSavingsKind | null;
+  commitment_kind: MMCommitmentKind | null;
+  principal_component: string | null;
+  interest_component: string | null;
+  is_synced: boolean;
+  is_excluded: boolean;
+  source_module: string | null;
+  source_record_id: string | null;
+  sync_status: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MMTransactionInput {
+  tx_type: MMTxType;
+  amount: string;
+  currency?: string;
+  category_id?: string | null;
+  subcategory_id?: string | null;
+  tx_date: string;
+  merchant?: string | null;
+  payment_method?: MMPaymentMethod;
+  account_label?: string | null;
+  card_id?: string | null;
+  description?: string | null;
+  notes?: string | null;
+  is_recurring?: boolean;
+  recurring_frequency?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
+  income_status?: MMIncomeStatus | null;
+  savings_kind?: MMSavingsKind | null;
+  commitment_kind?: MMCommitmentKind | null;
+  principal_component?: string | null;
+  interest_component?: string | null;
+}
+
+export interface MMPeriodInfo {
+  period_key: string;
+  previous_period_key: string;
+  label: string;
+  cycle_mode: "calendar" | "salary";
+  start_date: string;
+  end_date: string;
+  cycle_start_day: number;
+  salary_day: number;
+}
+
+export interface MMMetricDelta {
+  current: string;
+  previous: string;
+  delta: string;
+  delta_pct: string | null;
+  pct_of_income: string | null;
+}
+
+export interface MMAllocationSlice {
+  key: string;
+  label: string;
+  bucket: string;
+  planned_amount: string;
+  planned_pct: string;
+  actual_amount: string;
+  actual_pct: string;
+  difference: string;
+  color: string;
+  rationale?: string | null;
+}
+
+export interface MMBudgetAlertOut {
+  budget_id: string;
+  category_id: string | null;
+  label: string;
+  limit_amount: string;
+  spent_amount: string;
+  remaining_amount: string;
+  utilization_pct: string;
+  level: "ok" | "warn_50" | "warn_80" | "exceeded";
+  color: string;
+}
+
+export interface MMAchievementOut {
+  code: string;
+  title: string;
+  description: string;
+  xp_reward: number;
+  accessory_unlock: string | null;
+  unlocked: boolean;
+  unlocked_at: string | null;
+}
+
+export interface MMCompanionLogOut {
+  id: string;
+  mood: MMCompanionMood;
+  message: string;
+  trigger_key: string;
+  created_at: string;
+}
+
+export interface MMCompanionStateOut {
+  enabled: boolean;
+  muted: boolean;
+  dismissed: boolean;
+  mood: MMCompanionMood;
+  message: string;
+  trigger_key: string;
+  xp: number;
+  level: number;
+  xp_for_next_level: number;
+  xp_progress_pct: string;
+  streak_days: number;
+  active_accessory: string;
+  unlocked_accessories: string[];
+  achievements: MMAchievementOut[];
+  recent_logs: MMCompanionLogOut[];
+}
+
+export interface MMOverviewOut {
+  period: MMPeriodInfo;
+  explicit_opening_balance: string;
+  total_income: MMMetricDelta;
+  expected_income: string;
+  total_expenses: MMMetricDelta;
+  essential_expenses: string;
+  lifestyle_expenses: string;
+  total_savings: MMMetricDelta;
+  financial_commitments: MMMetricDelta;
+  insurance_commitments: string;
+  loan_emi_commitments: string;
+  loan_principal_total: string;
+  loan_interest_total: string;
+  tax_commitments: string;
+  card_bill_payments: string;
+  internal_transfers: string;
+  total_cash_outflow: string;
+  remaining_available_balance: MMMetricDelta;
+  savings_rate_pct: MMMetricDelta;
+  overall_budget_limit: string | null;
+  monthly_budget_remaining: string | null;
+  allocation: MMAllocationSlice[];
+  budget_alerts: MMBudgetAlertOut[];
+  savings_breakdown: { kind: string; amount: string }[];
+  monthly_trend: {
+    period_key: string;
+    label: string;
+    income: number;
+    expenses: number;
+    savings: number;
+    commitments: number;
+  }[];
+  goals_preview: {
+    id: string;
+    name: string;
+    goal_type: string;
+    current_amount: string;
+    target_amount: string;
+    pct: string;
+  }[];
+  recent_transactions: MMTransactionOut[];
+  companion: MMCompanionStateOut;
+  synced_count: number;
+  transaction_count: number;
+}
+
+export interface MMCategoryExpenseOut {
+  category_id: string | null;
+  category_name: string;
+  icon: string;
+  color: string;
+  is_essential: boolean;
+  total_amount: string;
+  pct_of_expenses: string;
+  tx_count: number;
+  budget_limit: string | null;
+  budget_remaining: string | null;
+  budget_utilization_pct: string | null;
+  previous_amount: string;
+  mom_delta: string;
+  mom_delta_pct: string | null;
+}
+
+export interface MMExpenseAnalyticsOut {
+  period: MMPeriodInfo;
+  total_expenses: string;
+  previous_total_expenses: string;
+  mom_delta: string;
+  mom_delta_pct: string | null;
+  daily_average: string;
+  tx_count: number;
+  categories: MMCategoryExpenseOut[];
+  daily_trend: { date: string; label: string; amount: number }[];
+  weekly_trend: { week: string; amount: number }[];
+  monthly_trend: {
+    period_key: string;
+    label: string;
+    income: number;
+    expenses: number;
+    savings: number;
+    commitments: number;
+  }[];
+  merchant_breakdown: { merchant: string; amount: string; count: number; pct: string }[];
+  payment_method_breakdown: { method: string; amount: string; count: number; pct: string }[];
+  highest_transactions: MMTransactionOut[];
+  frequent_expenses: { merchant: string; count: number; total: string; average: string }[];
+  budget_vs_actual: MMBudgetAlertOut[];
+  insights: string[];
+}
+
+export interface MMBudgetListOut {
+  period: MMPeriodInfo;
+  overall: MMBudgetAlertOut | null;
+  categories: MMBudgetAlertOut[];
+}
+
+export interface MMAllocationItemIn {
+  key: string;
+  label: string;
+  bucket:
+    | "essential"
+    | "lifestyle"
+    | "savings"
+    | "emergency"
+    | "fd_rd"
+    | "insurance"
+    | "loan"
+    | "goals"
+    | "custom";
+  planned_pct: string;
+  planned_amount: string;
+  is_custom: boolean;
+  rationale?: string | null;
+}
+
+export interface MMAllocationPlanOut {
+  period: MMPeriodInfo;
+  monthly_income: string;
+  is_saved: boolean;
+  total_allocated_pct: string;
+  total_allocated_amount: string;
+  unallocated_pct: string;
+  unallocated_amount: string;
+  items: MMAllocationSlice[];
+  recommended_items: MMAllocationItemIn[];
+  recommendation_notes: string[];
+  explicit_opening_balance: string;
+}
+
+export interface MMPreferenceOut {
+  cycle_mode: "calendar" | "salary";
+  salary_day: number;
+  cycle_start_day: number;
+  emergency_target_months: number;
+  emergency_manual_target: string | null;
+  companion_enabled: boolean;
+  companion_muted: boolean;
+  companion_accessory: string;
+  companion_dismissed_until: string | null;
+}
+
+export interface MMSyncResultOut {
+  period_key: string;
+  created: number;
+  updated: number;
+  skipped: number;
+  by_module: Record<string, number>;
+}
+
+export interface MMGoalsOverviewOut {
+  period: MMPeriodInfo;
+  emergency_fund: {
+    target_months: number;
+    monthly_essential_baseline: string;
+    manual_target: string | null;
+    target_amount: string;
+    current_balance: string;
+    remaining_amount: string;
+    completion_pct: string;
+    months_covered: string | null;
+  };
+  savings_breakdown: { kind: string; amount: string }[];
+  total_saved_this_period: string;
+  goals: {
+    id: string;
+    name: string;
+    goal_type: string;
+    target_amount: string;
+    current_amount: string;
+    remaining_amount: string;
+    monthly_contribution: string;
+    target_date: string;
+    status: string;
+    pct: string;
+  }[];
+}
+
+export interface MMReportOut {
+  period: MMPeriodInfo;
+  available_periods: { period_key: string; label: string }[];
+  summary_text: string;
+  explicit_opening_balance: string;
+  total_income: string;
+  expected_income: string;
+  total_expenses: string;
+  total_savings: string;
+  financial_commitments: string;
+  card_bill_payments: string;
+  internal_transfers: string;
+  remaining_available_balance: string;
+  savings_rate_pct: string;
+  highest_category: { name: string; amount: string; pct: string } | null;
+  biggest_transaction: MMTransactionOut | null;
+  budget_adherence: MMBudgetAlertOut[];
+  previous_comparison: {
+    previous_label: string;
+    income_delta: string;
+    expenses_delta: string;
+    savings_delta: string;
+    commitments_delta: string;
+  };
+  categories: MMCategoryExpenseOut[];
+  no_carry_forward_note: string;
+}

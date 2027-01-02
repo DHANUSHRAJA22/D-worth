@@ -21,6 +21,15 @@ from app.models.ingestion import IngestionRecord, SyncRun
 from app.models.ledger import PositionSnapshot, Transaction
 from app.models.liabilities import Liability
 from app.models.market import FxRate, MarketInstrument, ManualValuation, Price
+from app.models.money_manager import (
+    MoneyAchievement,
+    MoneyAllocationPlan,
+    MoneyBudget,
+    MoneyCategory,
+    MoneyCompanionLog,
+    MoneyPreference,
+    MoneyTransaction,
+)
 from app.models.portfolio import (
     Account,
     DataProvider,
@@ -59,6 +68,13 @@ __all__ = [
     "Liability",
     "MarketInstrument",
     "ManualValuation",
+    "MoneyAchievement",
+    "MoneyAllocationPlan",
+    "MoneyBudget",
+    "MoneyCategory",
+    "MoneyCompanionLog",
+    "MoneyPreference",
+    "MoneyTransaction",
     "Portfolio",
     "PositionSnapshot",
     "Price",

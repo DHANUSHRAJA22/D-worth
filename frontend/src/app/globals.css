@@ -150,6 +150,60 @@ h2,
   outline-color: var(--dw-accent-ink);
 }
 
+/* Anime Finance Companion ("Karu") expressive micro-animations */
+@keyframes karuBounce {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes karuHop {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  35% { transform: translateY(-10px) scale(1.04, 0.96); }
+  65% { transform: translateY(0px) scale(0.97, 1.03); }
+}
+@keyframes karuNod {
+  0%, 100% { transform: rotate(0deg) translateY(0px); }
+  40% { transform: rotate(-4deg) translateY(2px); }
+  75% { transform: rotate(2deg) translateY(-1px); }
+}
+@keyframes karuWorry {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+@keyframes karuBreathe {
+  0%, 100% { transform: scaleY(1) translateY(0px); }
+  50% { transform: scaleY(1.035) translateY(1.5px); }
+}
+@keyframes karuDrop {
+  0% { transform: translateY(0px); opacity: 0.9; }
+  80% { transform: translateY(8px); opacity: 0.6; }
+  100% { transform: translateY(11px); opacity: 0; }
+}
+@keyframes karuZzz {
+  0% { transform: translate(0, 0) scale(0.8); opacity: 0; }
+  30% { opacity: 0.9; }
+  100% { transform: translate(7px, -13px) scale(1.1); opacity: 0; }
+}
+@keyframes karuConfetti {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(-20px) rotate(180deg); opacity: 0; }
+}
+@keyframes karuWave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-22deg); }
+}
+
+.karu-happy { animation: karuBounce 2.6s ease-in-out infinite; }
+.karu-celebrating { animation: karuHop 1.1s ease-in-out infinite; }
+.karu-encouraging { animation: karuNod 2.1s ease-in-out infinite; }
+.karu-worried { animation: karuWorry 2.4s ease-in-out infinite; }
+.karu-sad { transform: translateY(3px) rotate(-1.5deg); transition: transform 300ms ease; }
+.karu-thinking { animation: karuBreathe 3.2s ease-in-out infinite; }
+.karu-sleeping { animation: karuBreathe 4s ease-in-out infinite; }
+.karu-sweat { animation: karuDrop 1.7s ease-in infinite; }
+.karu-zzz { animation: karuZzz 2.6s ease-out infinite; }
+.karu-confetti { animation: karuConfetti 1.4s ease-out infinite; }
+.karu-arm-wave { transform-origin: 76px 66px; animation: karuWave 1.4s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

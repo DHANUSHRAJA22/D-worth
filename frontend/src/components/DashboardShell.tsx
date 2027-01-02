@@ -143,6 +143,18 @@ const NAV_ITEMS: NavItem[] = [
       </svg>
     ),
   },
+  {
+    href: "/dashboard/money",
+    label: "Money Manager",
+    shortLabel: "Money",
+    icon: (
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+        <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H16a1 1 0 0 1 1 1v2.5" />
+        <rect x="3" y="6.5" width="14" height="9.5" rx="2" />
+        <circle cx="13.2" cy="11.2" r="1.2" />
+      </svg>
+    ),
+  },
 ];
 
 const MOBILE_PRIMARY_HREFS = [
